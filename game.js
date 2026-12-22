@@ -691,14 +691,15 @@ function step(dt) {
   // даёт поворот ровно на пределе сцепления, а не в разы больше. Поэтому руль не «щёлкает»
   // от малого наклона, и машина поворачивает, а не уезжает прямо в занос.
   const v = Math.abs(vf);
-  const slide = S.off ? 1 + (CAR.slide - 1) * 0.5 : 1.04; // на дороге чуть больше, чем держат шины: машина охотнее поворачивает
+  const slide = S.off ? 1 + (CAR.slide - 1) * 0.5 : 0.95; // на дороге чуть больше, чем держат шины: машина охотнее поворачивает
   // Дрифт как в Blur: на скорости тормоз + руль в сторону вводят машину в управляемый занос.
   // Хвост уходит, нос охотно поворачивает, скорость почти не теряется. Отпустил тормоз: сцепление возвращается.
   const wantDrift = !S.off && input.b > 0.25 && v > 14 && Math.abs(input.s) > 0.25 && vf > 0;
   S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
   const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
   const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer); // сколько дали бы колёса при полном повороте
-  const fullYaw = Math.min(geomYaw, maxYaw);
+  // На скорости полный руль мягче (до -40% на 180 км/ч): вход в поворот не бросает машину в занос
+  const fullYaw = Math.min(geomYaw, maxYaw) * (1 - 0.4 * clamp((v - 12) / 38, 0, 1));
   S.steer = input.s * Math.atan(fullYaw * CAR.wheelBase / Math.max(1, v)); // угол колёс для картинки
   let want = input.s * fullYaw * Math.sign(vf || 1);
   S.slip = v > 3 ? Math.atan2(Math.abs(vl), v) : 0;

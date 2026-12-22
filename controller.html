@@ -89,7 +89,7 @@ $('center').onclick = () => { zero = raw; angle = 0; };
 function steer() {
   const a = Math.abs(angle) < DEADZONE ? 0 : angle - Math.sign(angle) * DEADZONE;
   const x = clamp(a / (range - DEADZONE), -1, 1);
-  return x * (0.45 + 0.55 * Math.abs(x)); // у центра мягче, у упора как раньше; задержки не добавляет
+  return x * (0.3 + 0.7 * Math.abs(x)); // у центра мягче, у упора как раньше; задержки не добавляет
 }
 
 // ---------- Педали ----------
