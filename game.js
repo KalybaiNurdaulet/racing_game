@@ -27,49 +27,49 @@ const CARS = [
     w: 1.79, len: 4.6, wheel: 0.34, wing: 1, exhaust: 2,
     model: { url: 'models/nissan-r34.glb', rotY: 0 },
     shape: { nose: 0.66, belt: 0.92, tail: 0.95, roof: 1.36, ws: 1.35, roofF: 2.05, roofR: 3.0, rw: 3.55 },
-    engine: 11.5, brake: 16, topSpeed: 55, reverse: 8, maxSteer: 0.57, gripRoad: 20.5, gripSnow: 10.5, slide: 1.15 },
+    engine: 15.51, brake: 27.9, topSpeed: 85.05, reverse: 8, maxSteer: 0.709, gripRoad: 56.89, gripSnow: 58.08, slide: 1.71 },
   { name: 'Ford Mustang GT', redline: 7000, about: 'Самый мощный и быстрый, но скользкий', color: 0xd9480f,
     w: 1.92, len: 4.8, wheel: 0.36, wing: 0, exhaust: 4,
     shape: { nose: 0.72, belt: 0.96, tail: 0.93, roof: 1.38, ws: 1.8, roofF: 2.45, roofR: 3.15, rw: 4.15 },
-    engine: 12.5, brake: 15, topSpeed: 58, reverse: 8, maxSteer: 0.55, gripRoad: 18.9, gripSnow: 7.2, slide: 1.3 },
+    engine: 15.84, brake: 27.9, topSpeed: 86.4, reverse: 8, maxSteer: 0.698, gripRoad: 55.99, gripSnow: 56.27, slide: 1.728 },
   { name: 'Porsche 911 GTS', redline: 7800, about: 'Лучшие тормоза и повороты', color: 0xd5d8db,
     w: 1.85, len: 4.5, wheel: 0.35, wing: 0.5, exhaust: 2,
     shape: { nose: 0.6, belt: 0.88, tail: 0.96, roof: 1.3, ws: 1.25, roofF: 1.95, roofR: 2.6, rw: 4.05 },
-    engine: 12, brake: 18.5, topSpeed: 54.5, reverse: 8, maxSteer: 0.59, gripRoad: 22.1, gripSnow: 8.2, slide: 1.2 },
+    engine: 15.59, brake: 28.8, topSpeed: 85.05, reverse: 8, maxSteer: 0.716, gripRoad: 57.79, gripSnow: 56.57, slide: 1.71 },
   { name: 'BMW M5 F10', redline: 7200, about: 'Тяжёлый, мощный и очень устойчивый', color: 0x0b5fd6,
     w: 1.9, len: 4.9, wheel: 0.36, wing: 1, exhaust: 4,
     shape: { nose: 0.7, belt: 0.98, tail: 1.0, roof: 1.45, ws: 1.45, roofF: 2.15, roofR: 3.4, rw: 4.0 },
-    engine: 12, brake: 15.5, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 20, gripSnow: 8.8, slide: 1.1 },
+    engine: 15.59, brake: 28.2, topSpeed: 85.5, reverse: 8, maxSteer: 0.705, gripRoad: 57.19, gripSnow: 57.17, slide: 1.674 },
   { name: 'Mitsubishi Lancer Evolution IX', redline: 7800, about: 'Полный привод, цепкий и резкий', color: 0xc8202a,
     model: { url: 'models/lancer-evo-ix.glb', rotY: 0 },
     w: 1.81, len: 4.49, wheel: 0.33, wing: 1, exhaust: 2,
     shape: { nose: 0.68, belt: 0.95, tail: 1.0, roof: 1.43, ws: 1.35, roofF: 2.0, roofR: 3.1, rw: 3.6 },
-    engine: 11.8, brake: 16, topSpeed: 54, reverse: 8, maxSteer: 0.58, gripRoad: 21.1, gripSnow: 9.9, slide: 1.12 },
+    engine: 15.51, brake: 28.2, topSpeed: 85.05, reverse: 8, maxSteer: 0.716, gripRoad: 57.49, gripSnow: 57.78, slide: 1.692 },
   { name: 'Ford Mustang Boss 302', redline: 7300, about: 'Классический мускул: мощный, но хвост играет', color: 0xf2b84b,
     model: { url: 'models/mustang-boss302.glb', rotY: 0 },
     w: 1.88, len: 4.7, wheel: 0.35, wing: 0.5, exhaust: 2,
     shape: { nose: 0.7, belt: 0.95, tail: 0.95, roof: 1.3, ws: 1.8, roofF: 2.4, roofR: 3.1, rw: 3.9 },
-    engine: 12.3, brake: 14.5, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 18.4, gripSnow: 7.2, slide: 1.3 },
+    engine: 15.84, brake: 27.9, topSpeed: 86.4, reverse: 8, maxSteer: 0.698, gripRoad: 55.99, gripSnow: 56.27, slide: 1.728 },
   { name: 'Porsche 718 Cayman GTS', redline: 7500, about: 'Среднемоторный: лучшие повороты', color: 0xd5d8db,
     model: { url: 'models/porsche-718-gts.glb', rotY: 0 },
     w: 1.8, len: 4.4, wheel: 0.34, wing: 0, exhaust: 2,
     shape: { nose: 0.6, belt: 0.85, tail: 0.95, roof: 1.28, ws: 1.2, roofF: 1.9, roofR: 2.7, rw: 3.5 },
-    engine: 11.8, brake: 18, topSpeed: 53.5, reverse: 8, maxSteer: 0.6, gripRoad: 22.1, gripSnow: 8.2, slide: 1.2 },
+    engine: 15.51, brake: 28.65, topSpeed: 84.6, reverse: 8, maxSteer: 0.72, gripRoad: 57.79, gripSnow: 56.57, slide: 1.71 },
   { name: 'BMW M5 E39', redline: 7000, about: 'Лёгкий старый M5: ровный во всём', color: 0x1b2a4a,
     model: { url: 'models/bmw-m5-e39.glb', rotY: 0 },
     w: 1.8, len: 4.78, wheel: 0.34, wing: 0, exhaust: 4,
     shape: { nose: 0.7, belt: 0.97, tail: 0.98, roof: 1.4, ws: 1.5, roofF: 2.2, roofR: 3.3, rw: 4.0 },
-    engine: 11.7, brake: 15.5, topSpeed: 55, reverse: 8, maxSteer: 0.56, gripRoad: 20, gripSnow: 9.4, slide: 1.12 },
+    engine: 15.51, brake: 28.2, topSpeed: 85.05, reverse: 8, maxSteer: 0.709, gripRoad: 57.19, gripSnow: 57.47, slide: 1.692 },
   { name: 'BMW M5 E60', redline: 8300, about: 'Мощный V10, тяжёлый на скользком', color: 0x6c6f73,
     model: { url: 'models/bmw-m5-e60.glb', rotY: 0 },
     w: 1.85, len: 4.85, wheel: 0.35, wing: 0, exhaust: 4,
     shape: { nose: 0.7, belt: 0.98, tail: 1.0, roof: 1.42, ws: 1.5, roofF: 2.2, roofR: 3.4, rw: 4.0 },
-    engine: 12.4, brake: 15, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 19.4, gripSnow: 7.7, slide: 1.2 },
+    engine: 15.84, brake: 27.9, topSpeed: 85.95, reverse: 8, maxSteer: 0.698, gripRoad: 56.59, gripSnow: 56.87, slide: 1.71 },
   { name: 'Corvette C6.R', redline: 6800, about: 'Гоночная: быстрая и с лучшими тормозами', color: 0xf5c400,
     model: { url: 'models/corvette-c6r.glb', rotY: 0 },
     w: 1.95, len: 4.5, wheel: 0.36, wing: 1, exhaust: 2,
     shape: { nose: 0.55, belt: 0.8, tail: 0.95, roof: 1.2, ws: 1.5, roofF: 2.1, roofR: 3.0, rw: 3.6 },
-    engine: 12.2, brake: 18.5, topSpeed: 56, reverse: 8, maxSteer: 0.56, gripRoad: 21.6, gripSnow: 6.6, slide: 1.25 },
+    engine: 15.76, brake: 28.8, topSpeed: 85.95, reverse: 8, maxSteer: 0.705, gripRoad: 57.49, gripSnow: 56.27, slide: 1.719 },
   // Лучшая во всём: самая быстрая, лучший разгон и тормоза, цепкая и на дороге, и на снегу.
   { name: 'Mercedes-Benz E50 AMG (W210)', 
     redline: 8500, 
@@ -1098,6 +1098,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') openPicker();
   if (e.code === 'Enter') hostStart();
   if (e.code === 'KeyM') { sound.toggle(); showSound(); }
+  if (e.code === 'KeyV') toggleDrift();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1219,6 +1220,27 @@ function buzz(ms, gap = 250) {
   const t = performance.now();
   if (curK === 0 && conn && conn.open && t - lastBuzz > gap) { lastBuzz = t; conn.send({ t: 'buzz', ms }); }
 }
+// Режим дрифта: переключается кнопкой или V, четыре настройки (сохраняются в localStorage).
+const DR_DEF = { grip: 0.55, angle: 0.45, yaw: 0.35, keep: 0.8 };
+const DR = { on: false, ...DR_DEF };
+try { Object.assign(DR, JSON.parse(localStorage.getItem('driftCfg') || '{}')); DR.on = localStorage.getItem('driftMode') === '1'; } catch {}
+const driftUI = () => {
+  document.body.classList.toggle('drift', DR.on);
+  $('modeBtn').textContent = DR.on ? 'Режим: дрифт (V)' : 'Режим: обычный (V)'; $('modeBtn').classList.toggle('on', DR.on);
+  if (!DR.on) $('driftPanel').classList.remove('open');
+  for (const k of Object.keys(DR_DEF)) { $('r_' + k).value = DR[k]; $('v_' + k).textContent = Math.round(DR[k] * 100) + '%'; }
+};
+const driftSave = () => { try { localStorage.setItem('driftCfg', JSON.stringify({ grip: DR.grip, angle: DR.angle, yaw: DR.yaw, keep: DR.keep })); localStorage.setItem('driftMode', DR.on ? '1' : '0'); } catch {} };
+const toggleDrift = () => { DR.on = !DR.on; driftSave(); driftUI(); };
+$('modeBtn').onclick = e => { toggleDrift(); e.currentTarget.blur(); };
+$('driftCfgBtn').onclick = e => { $('driftPanel').classList.toggle('open'); e.currentTarget.blur(); };
+$('driftClose').onclick = e => { $('driftPanel').classList.remove('open'); e.currentTarget.blur(); };
+$('driftReset').onclick = e => { Object.assign(DR, DR_DEF); driftSave(); driftUI(); e.currentTarget.blur(); };
+for (const k of Object.keys(DR_DEF)) {
+  $('r_' + k).oninput = e => { DR[k] = +e.target.value; $('v_' + k).textContent = Math.round(DR[k] * 100) + '%'; driftSave(); };
+  $('r_' + k).onchange = e => e.target.blur();                 // иначе стрелки останутся «в ползунке», а не в игре
+}
+driftUI();
 const GEAR_FR = [0.26, 0.42, 0.58, 0.73, 0.87, 1.0];
 function doShift(d) { S.gear += d; S.shiftT = d > 0 ? 0.16 : 0.12; S.sinceShift = 0; if (curK === 0) sound.shift(d); }
 function step(dt) {
@@ -1273,7 +1295,7 @@ function step(dt) {
   if (S.gear >= 1 && input.g < 0.2 && v0 > 3) a -= (1 - input.g) * (0.5 + 2.0 * rN);    // торможение мотором
   if (Math.abs(vf) < 0.3 && !input.g && !input.b) a = -vf / dt;
   if (input.b > 0) {
-    if (vf > 0.5) a -= input.b * CAR.brake * 1.2 * (1 - 0.7 * S.drift) * (S.off ? 0.5 : 1);
+    if (vf > 0.5) a -= input.b * CAR.brake * 1.2 * (1 - DR.keep * S.drift) * (S.off ? 0.5 : 1);
     else if (!input.g && vf > -CAR.reverse) a -= input.b * 5;
   }
   vf += a * dt;
@@ -1285,9 +1307,9 @@ function step(dt) {
   const slide = S.off ? 1 + (CAR.slide - 1) * 0.5 : 1.0; // на дороге чуть больше, чем держат шины: машина охотнее поворачивает
   // Дрифт как в Blur: на скорости тормоз + руль в сторону вводят машину в управляемый занос.
   // Хвост уходит, нос охотно поворачивает, скорость почти не теряется. Отпустил тормоз: сцепление возвращается.
-  const wantDrift = false;  // дрифт от тормоза отключён: тормоз только гасит скорость (включить: input.b > 0.25 && ...)
+  const wantDrift = DR.on && input.b > 0.2 && v > 14;   // режим дрифта (кнопка или V): тормоз + руль на скорости; в обычном режиме тормоз только гасит скорость
   S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
-  const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
+  const maxYaw = slide * grip * (1 + DR.yaw * S.drift) / Math.max(3, v);             // сколько шины держат
   const lowBoost = 1 + 0.5 * (1 - clamp(v / 28, 0, 1)) ** 1.5 * (1 - 0.9 * input.g); // с газом на старте «острый» руль выключен: зад не заносит, машина идёт по передним колёсам           // на малой скорости руль «острее»: машина разворачивается охотнее
   const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer) * lowBoost; // сколько дали бы колёса при полном повороте
   // На скорости полный руль мягче (до -8% на 180 км/ч): вход в поворот не бросает машину в занос
@@ -1297,13 +1319,13 @@ function step(dt) {
   S.slip = v > 3 ? Math.atan2(Math.abs(vl), v) : 0;
   // Не даём закрутиться: если руль ещё сильнее раскручивает занос, ослабляем его (в дрифте порог выше).
   // Руль в противоположную сторону (контрруль) работает полностью, поэтому занос легко ловится.
-  if (Math.sign(want) === -Math.sign(vl) * Math.sign(vf)) want *= 1 - 0.8 * clamp((S.slip - (0.2 + 0.3 * S.drift)) / 0.25, 0, 1);
+  if (Math.sign(want) === -Math.sign(vl) * Math.sign(vf)) want *= 1 - 0.8 * clamp((S.slip - (0.2 + DR.angle * S.drift)) / 0.25, 0, 1);
   S.yaw += (want - S.yaw) * Math.min(1, 11 * dt);
   S.h -= S.yaw * dt;
 
   // Шины гасят боковое скольжение, но не бесконечно сильно
   const launchHold = 1 + 1.2 * input.g * (1 - clamp(v / 30, 0, 1)); // на разгоне с места шины крепко держат зад
-  const sideGrip = grip * (1 - 0.08 * input.g) * (1 - 0.3 * S.drift) * launchHold;
+  const sideGrip = grip * (1 - 0.08 * input.g) * (1 - DR.grip * S.drift) * launchHold;
   vl -= clamp(vl * 10 * launchHold, -sideGrip, sideGrip) * dt;
 
   S.vx = fx * vf + rx * vl; S.vz = fz * vf + rz * vl;

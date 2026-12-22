@@ -31,7 +31,20 @@
   #changeCar:disabled { opacity: .5; cursor: default; }
   #trackBtn { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #trackBtn:disabled { opacity: .5; cursor: default; }
-  #room { left: 24px; top: 300px; width: 230px; font-size: 14px; }
+  #modeRow { display: flex; gap: 6px; margin-top: 8px; }
+  #modeBtn, #driftCfgBtn { display: block; margin: 0; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
+  #modeBtn { flex: 1; }
+  #driftCfgBtn { width: 38px; }
+  #modeBtn.on { background: #f2b84b; color: #14212b; font-weight: 700; }
+  #driftCfgBtn { display: none; } body.drift #driftCfgBtn { display: block; }
+  #driftPanel { display: none; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 340px; z-index: 6; background: rgba(15, 25, 33, .92); }
+  #driftPanel.open { display: block; }
+  #driftPanel b { display: block; margin-bottom: 6px; }
+  #driftPanel label { display: block; margin-top: 8px; font-size: 13px; }
+  #driftPanel label span { float: right; opacity: .8; }
+  #driftPanel input[type=range] { width: 100%; }
+  #driftPanel button { margin-top: 10px; font: inherit; padding: 6px 12px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .18); color: inherit; cursor: pointer; }
+  #room { left: 24px; top: 314px; width: 230px; font-size: 14px; }
   #room input { width: 100%; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; margin: 4px 0 8px; }
   #room button { font: inherit; width: 100%; padding: 6px; margin: 2px 0; border: 0; border-radius: 7px; background: #f2b84b; color: #14212b; font-weight: 600; cursor: pointer; }
   #roomMsg { color: #c9d6dd; margin: 4px 0; } #roomMsg:empty { display: none; }
@@ -85,7 +98,15 @@
 <div class="box" id="prog"><div class="m"><i id="progFill"></i></div><span id="progText">0%</span></div>
 <div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button>
   <button id="trackBtn">Трасса</button>
+  <div id="modeRow"><button id="modeBtn">Режим: обычный (V)</button><button id="driftCfgBtn" title="Настройки дрифта">⚙</button></div>
   <div id="locals"><span>Игроков за экраном</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div></div>
+<div class="box" id="driftPanel"><b>Настройки дрифта</b>
+  Дрифт включается на скорости выше 50 км/ч: держи тормоз и поверни руль. Отпустил тормоз, и сцепление возвращается.
+  <label>Скольжение зада <span id="v_grip"></span><input type="range" id="r_grip" min="0.1" max="0.9" step="0.05"></label>
+  <label>Угол заноса (насколько можно «лечь») <span id="v_angle"></span><input type="range" id="r_angle" min="0.1" max="0.8" step="0.05"></label>
+  <label>Поворотливость в заносе <span id="v_yaw"></span><input type="range" id="r_yaw" min="0" max="1" step="0.05"></label>
+  <label>Сохранение скорости <span id="v_keep"></span><input type="range" id="r_keep" min="0" max="0.95" step="0.05"></label>
+  <button id="driftReset">Сбросить</button> <button id="driftClose">Закрыть</button></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
 <div class="box" id="mini"><div id="miniPlace"></div><canvas id="miniMap" width="360" height="360"></canvas></div>
 <div id="count"></div>
@@ -123,6 +144,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=36"></script>
+<script type="module" src="game.js?v=39"></script>
 </body>
 </html>
