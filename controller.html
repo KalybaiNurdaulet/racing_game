@@ -58,6 +58,7 @@
   <p>Держи телефон горизонтально, экраном к себе. Экран сам не будет переворачиваться, блокировку поворота включать не нужно. Правая половина экрана — газ, левая — тормоз. Чем выше палец на полосе, тем сильнее.</p>
   <p id="iosHint" style="display:none">iPhone: нажми «Начать» и разреши доступ к датчикам движения. Если вопрос не появился, открой в Safari «Настройки → Safari → Движение и ориентация» и включи.</p>
   <button id="go">Начать</button>
+  <button id="flip2" style="background:#2d4350;color:#eaf2f6;min-height:48px;font-size:16px">Перевернуть экран</button>
 </div>
 </div>
 
@@ -91,7 +92,7 @@ addEventListener('deviceorientation', e => {
   if (flat) return;                    // оставляем последний угол
   const a = Math.atan2(uy, ux) * 180 / Math.PI;
   if (side === null) side = Math.abs(a) < 90 ? 0 : 180; // какой стороной телефон повёрнут
-  if (T === null && started) T = innerWidth > innerHeight ? osAngle() : (side === 0 ? 90 : 270);   // верх картинки в системе координат телефона
+  if (T === null && started) T = ((innerWidth > innerHeight ? osAngle() : (side === 0 ? 90 : 270)) + (flipped ? 180 : 0)) % 360;   // верх картинки в системе координат телефона
   raw = wrap(a - side);
   const target = wrap(raw - zero);
   angle += wrap(target - angle) * 0.7; // лёгкое сглаживание
@@ -109,13 +110,15 @@ function steer() {
 // T: куда смотрит верх картинки относительно телефона (градусы по часовой, 0 = обычный «портретный» верх).
 // Система при повороте меняет угол экрана (osAngle), мы вращаем #app на T - osAngle, и картинка остаётся на месте.
 let T = null, started = false, rot = 0, CW = 0, CH = 0;
+let flipped = store.get('flip', '0') === '1';   // экран перевёрнут кнопкой; запоминается и не зависит от поворота системы
 const osAngle = () => {
   const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
   return ((a % 360) + 360) % 360;
 };
 function layout() {
   const W = innerWidth, H = innerHeight;
-  rot = T === null ? (W > H ? 0 : 90) : (((T - osAngle()) % 360) + 360) % 360;
+  rot = T === null ? (W > H ? 0 : 90) + (flipped ? 180 : 0) : (((T - osAngle()) % 360) + 360) % 360;
+  rot %= 360;
   const sw = rot % 180 !== 0;
   CW = sw ? H : W; CH = sw ? W : H;
   const st = $('app').style;
@@ -127,7 +130,10 @@ function local(e) {
   const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
   return { x: dx * c + dy * s + CW / 2, y: -dx * s + dy * c + CH / 2 };
 }
-$('flip').onclick = () => { T = ((T === null ? (innerWidth > innerHeight ? osAngle() : 90) : T) + 180) % 360; };
+for (const id of ['flip', 'flip2']) $(id).onclick = () => {
+  flipped = !flipped; store.set('flip', flipped ? '1' : '0');
+  if (T !== null) T = (T + 180) % 360;
+};
 layout(); addEventListener('resize', layout); addEventListener('orientationchange', layout);
 if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', layout);
 (function loop() { layout(); requestAnimationFrame(loop); })();
