@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14212b">
 <title>Руль</title>
 <style>
-  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
   html, body { height: 100%; overflow: hidden; background: #14212b; color: #eaf2f6; font: 16px/1.4 system-ui, sans-serif; overscroll-behavior: none; }
   #pads { position: fixed; inset: 0; display: flex; touch-action: none; }
   .pad { flex: 1; position: relative; touch-action: none; }
@@ -24,6 +27,8 @@
   button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; }
   #mid label { display: block; margin-top: 12px; color: #b9cad3; font-size: 14px; }
   #mid input { width: 100%; height: 32px; touch-action: none; }
+  #rotate { display: none; position: fixed; left: 12px; right: 12px; top: max(10px, env(safe-area-inset-top)); padding: 8px 12px; border-radius: 10px; background: rgba(242, 184, 75, .95); color: #14212b; font-size: 14px; text-align: center; pointer-events: none; z-index: 3; }
+  @media (orientation: portrait) { #rotate.on { display: block; } }
   #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #14212b; }
   #start h1 { font-size: 26px; } #start p { max-width: 460px; color: #b9cad3; }
   #start button { font-size: 20px; min-height: 60px; padding: 0 36px; }
@@ -34,6 +39,7 @@
   <div class="pad" id="brake"><div class="bar"><div class="fill"></div><div class="name">Тормоз</div></div></div>
   <div class="pad" id="gas"><div class="bar"><div class="fill"></div><div class="name">Газ</div></div></div>
 </div>
+<div id="rotate">Экран не повернулся? Отключи блокировку поворота (на iPhone: Пункт управления). Руль работает и так, но с горизонтальным экраном удобнее.</div>
 <div id="mid">
   <div id="angle">0°</div>
   <div id="track"><div id="dot"></div></div>
@@ -46,6 +52,7 @@
 <div id="start">
   <h1>Телефон станет рулём</h1>
   <p>Держи телефон горизонтально, экраном к себе. Правая половина экрана — газ, левая — тормоз. Чем выше палец на полосе, тем сильнее.</p>
+  <p id="iosHint" style="display:none">iPhone: нажми «Начать» и разреши доступ к датчикам движения. Если вопрос не появился, открой в Safari «Настройки → Safari → Движение и ориентация» и включи.</p>
   <button id="go">Начать</button>
 </div>
 
@@ -68,7 +75,7 @@ $('range').oninput = e => { range = +e.target.value; $('rangeText').textContent 
 
 // ---------- Руль ----------
 // Угол считаем по направлению «вверх» относительно телефона, поэтому он не уплывает.
-let raw = 0, zero = 0, angle = 0, flat = false, sensorSeen = false, side = null;
+let raw = 0, zero = 0, angle = 0, flat = false, sensorSeen = false, side = null, sensorDenied = false;
 addEventListener('deviceorientation', e => {
   if (e.beta == null || e.gamma == null) return;
   sensorSeen = true;
@@ -111,6 +118,13 @@ for (const name of ['gas', 'brake']) {
   el.addEventListener('pointercancel', up);
 }
 addEventListener('contextmenu', e => e.preventDefault());
+// iPhone: отключаем масштабирование жестами и прокрутку, иначе страница «уезжает» под пальцами
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(t, e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (!e.target.closest('input')) e.preventDefault(); }, { passive: false });
+let lastTap = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTap < 350 && !e.target.closest('input,button')) e.preventDefault(); lastTap = n; }, { passive: false });
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (IOS) $('iosHint').style.display = '';
 
 // ---------- Связь с игрой ----------
 let peer, conn, seq = 0, retry;
@@ -149,7 +163,9 @@ setInterval(send, 16);
 function draw() {
   $('angle').textContent = Math.round(angle) + '°';
   $('dot').style.left = 50 + steer() * 50 + '%';
-  status(!sensorSeen ? 'Датчик наклона не отвечает. Открой страницу в Chrome или Safari по адресу с https.'
+  $('rotate').classList.toggle('on', innerHeight > innerWidth);
+  status(sensorDenied && !sensorSeen ? 'Доступ к датчикам запрещён. Закрой вкладку, открой ссылку снова и нажми «Разрешить» (или включи «Движение и ориентация» в Настройки → Safari).'
+    : !sensorSeen ? 'Датчик наклона не отвечает. Открой страницу в Chrome или Safari по адресу с https.'
     : flat ? 'Подними телефон: он лежит слишком плоско.' : link);
   requestAnimationFrame(draw);
 }
@@ -158,9 +174,10 @@ function draw() {
 async function keepAwake() { try { await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && $('start').style.display === 'none') keepAwake(); });
 $('go').onclick = async () => {
-  try { // iPhone спрашивает разрешение на датчики
-    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission();
-  } catch {}
+  let denied = false;
+  try { // iPhone спрашивает разрешение на датчики (вызов должен быть прямо в нажатии кнопки)
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) denied = (await DeviceOrientationEvent.requestPermission()) !== 'granted';
+  } catch { denied = true; }
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
   try { // фиксируем экран, чтобы он не переворачивался при повороте руля
     const t = screen.orientation.type;
@@ -169,6 +186,7 @@ $('go').onclick = async () => {
   side = null; keepAwake();
   $('start').style.display = 'none';
   if (gameId) connect(); else link = 'Открой эту страницу через QR-код из игры.';
+  if (denied) sensorDenied = true;
   draw();
 };
 </script>

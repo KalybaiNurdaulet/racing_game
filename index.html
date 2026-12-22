@@ -26,7 +26,7 @@
   #carName { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #changeCar { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
   #changeCar:disabled { opacity: .5; cursor: default; }
-  #room { left: 24px; top: 186px; width: 230px; font-size: 14px; }
+  #room { left: 24px; top: 252px; width: 230px; font-size: 14px; }
   #room input { width: 100%; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; margin: 4px 0 8px; }
   #room button { font: inherit; width: 100%; padding: 6px; margin: 2px 0; border: 0; border-radius: 7px; background: #f2b84b; color: #14212b; font-weight: 600; cursor: pointer; }
   #roomMsg { color: #c9d6dd; margin: 4px 0; } #roomMsg:empty { display: none; }
@@ -38,6 +38,23 @@
   #opts { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 8px; }
   #opts button { font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
   #opts #snd.wait { background: #f2b84b; color: #14212b; font-weight: 600; }
+  #locals { margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+  #locals span { flex: 1; }
+  #locals button { width: 32px; margin: 0; padding: 4px 0; font: inherit; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
+  #locals button.on { background: #f2b84b; color: #14212b; font-weight: 700; }
+  #locals button:disabled { opacity: .45; cursor: default; }
+  body.multi #speed, body.multi #inputs, body.multi #prog, body.multi #time, body.multi #join, body.multi #net { display: none; }
+  body.multi #room { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 320px; z-index: 4; }
+  .vh { position: fixed; pointer-events: none; z-index: 1; box-shadow: inset 0 0 0 3px var(--c, #fff); }
+  .vh > div, .vcell { position: absolute; background: rgba(20, 33, 43, .72); color: #f3f8fa; border-radius: 8px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
+  .vhn { left: 10px; top: 10px; font-size: 14px; border-left: 4px solid var(--c, #fff); }
+  .vhl { right: 10px; top: 10px; font-size: 14px; text-align: right; }
+  .vhs { left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 28px; font-weight: 700; }
+  .vcell { background: none; color: #b9c8d2; font-size: 14px; line-height: 1.8; }
+  body.picking .vh, body.picking .vcell { display: none; }
+  #pickTabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  #pickTabs button { font: 600 14px system-ui, sans-serif; padding: 6px 14px; border: 2px solid transparent; border-radius: 9px; background: rgba(255, 255, 255, .12); color: inherit; cursor: pointer; }
+  #pickTabs button.on { border-color: #f2b84b; background: rgba(242, 184, 75, .2); }
   #pick { position: fixed; left: 0; right: 0; bottom: 0; padding: 22px 24px 28px; background: linear-gradient(transparent, rgba(20, 33, 43, .85) 30%); color: #f3f8fa; text-align: center; z-index: 5; }
   #pick h2 { font-size: 26px; margin-bottom: 4px; } #pick p { color: #c9d6dd; margin-bottom: 14px; font-size: 14px; }
   #cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
@@ -54,7 +71,8 @@
 <body>
 <div class="box" id="net">Телефон не подключён</div>
 <div class="box" id="prog"><div class="m"><i id="progFill"></i></div><span id="progText">0%</span></div>
-<div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button></div>
+<div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button>
+  <div id="locals"><span>Игроков за экраном</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
 <div id="count"></div>
 <div id="opts"><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
@@ -76,6 +94,7 @@
 <div id="pick" style="display:none">
   <h2>Выбери машину</h2>
   <p>Стрелки ← → или клик по карточке. Машину видно на трассе за этим окном.</p>
+  <div id="pickTabs"></div>
   <div id="cards"></div>
   <button id="go">Поехали (Enter)</button>
 </div>
@@ -88,6 +107,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=21"></script>
+<script type="module" src="game.js?v=24"></script>
 </body>
 </html>

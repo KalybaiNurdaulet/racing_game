@@ -71,7 +71,7 @@ const CARS = [
     shape: { nose: 0.55, belt: 0.8, tail: 0.95, roof: 1.2, ws: 1.5, roofF: 2.1, roofR: 3.0, rw: 3.6 },
     engine: 12.2, brake: 18.5, topSpeed: 56, reverse: 8, maxSteer: 0.56, gripRoad: 21.6, gripSnow: 6.6, slide: 1.25 },
 ];
-const CAR = { ...CARS[0], wheelBase: 2.5 }; // текущая машина
+let CAR = { ...CARS[0], wheelBase: 2.5 }; // текущая машина (при нескольких игроках подменяется на машину того, кого сейчас считаем)
 const ROAD = 9;     // половина ширины дороги, м
 
 const sound = createSound();
@@ -536,8 +536,13 @@ const LAPS = 3;
 const SLOT_COLORS = [0xd9482f, 0x2f7fc1, 0xf2b84b, 0x8e5cc4];
 const race = { phase: 'solo', round: 0, goAt: 0, go: 0, laps: 0, fin: null, slot: 0 };
 
-const carLocked = () => race.phase === 'count' || (race.phase === 'race' && race.fin === null);
+const finOf = p => p.k === curK ? race.fin : p.fin;
+const carLocked = () => race.phase === 'count' || (race.phase === 'race' && players.some(p => finOf(p) === null));
 // Своя машина. Выбор: кнопки в углу экрана или клавиша C
+// Несколько игроков на одном компьютере: эти переменные всегда относятся к «текущему» игроку (curK).
+// Остальные хранятся в массиве players, подмена делается в withPlayer (см. ниже).
+const players = [];
+let curK = 0, pickK = 0;
 let carIdx = 0, my = null, myColor = null;
 try { carIdx = clamp(Math.floor(+localStorage.getItem('car')) || 0, 0, CARS.length - 1); } catch {}
 function rebuildMine() {
@@ -555,9 +560,9 @@ function selectCar(i) {
   delete CAR.model;                                 // необязательное поле: не тянуть от прошлой машины
   Object.assign(CAR, CARS[carIdx]);
   rebuildMine();
-  try { localStorage.setItem('car', carIdx); } catch {}
-  document.querySelectorAll('.card').forEach((b, k) => b.classList.toggle('on', k === carIdx));
-  $('carName').textContent = CAR.name;
+  try { localStorage.setItem('car' + (curK || ''), carIdx); } catch {}
+  if (curK === pickK) document.querySelectorAll('.card').forEach((b, k) => b.classList.toggle('on', k === carIdx));
+  if (curK === 0) $('carName').textContent = CAR.name;
 }
 // Экран выбора машины: открыт при входе, потом по кнопке или клавише C
 const hex = c => '#' + c.toString(16).padStart(6, '0');
@@ -565,16 +570,27 @@ CARS.forEach((c, i) => {
   const b = document.createElement('button'); b.className = 'card';
   b.innerHTML = `<div class="sw" style="background:${hex(c.color)}"></div><b>${c.name}</b><small>${c.about}</small>` +
     STATS.map(([t, k]) => `<div class="row"><span>${t}</span><div class="m"><i style="width:${statW(c, k)}%;background:#8fc3e6"></i></div></div>`).join('');
-  b.onclick = () => { if (carIdx === i) closePicker(); else selectCar(i); };
+  b.onclick = () => withPlayer(players[pickK], () => { if (carIdx === i) closePicker(); else selectCar(i); });
   $('cards').append(b);
 });
 let picking = false;
-function openPicker() {
+function openPicker(k = 0) {
   if (carLocked()) return;
-  picking = true; $('pick').style.display = '';
+  pickK = Math.max(0, Math.min(k, players.length - 1));
+  picking = true; $('pick').style.display = ''; document.body.classList.add('picking');
+  buildPickTabs();
+}
+function buildPickTabs() {
+  const box = $('pickTabs'); box.innerHTML = '';
+  if (players.length > 1) players.forEach(p => {
+    const b = document.createElement('button'); b.className = p.k === pickK ? 'on' : '';
+    b.textContent = `Игрок ${p.k + 1} (${keyset(p.k).label})`;
+    b.onclick = () => { pickK = p.k; buildPickTabs(); withPlayer(p, () => document.querySelectorAll('.card').forEach((c, i) => c.classList.toggle('on', i === carIdx))); };
+    box.append(b);
+  });
 }
 function closePicker() {
-  picking = false; $('pick').style.display = 'none';
+  picking = false; $('pick').style.display = 'none'; document.body.classList.remove('picking');
   document.activeElement && document.activeElement.blur();
 }
 $('go').onclick = closePicker;
@@ -592,7 +608,7 @@ const ROAD_MARK = new THREE.Color(0x22272b), SNOW_MARK = new THREE.Color(0xa9bac
 for (let i = 0; i < MARKS; i++) { marks.setMatrixAt(i, tmp.matrix); marks.setColorAt(i, ROAD_MARK); }
 scene.add(marks);
 let markI = 0;
-const lastMark = [null, null];
+let lastMark = [null, null];
 function updateMarks() {
   const sliding = Math.abs(S.vf) > 4 && S.slip > 0.12;
   const onSnow = S.off && Math.abs(S.vf) > 1.5;      // по снегу след остаётся всегда
@@ -618,7 +634,7 @@ function updateMarks() {
   }
 }
 
-const S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0 };
+let S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0 };
 function placeAt(i, side = 0) {           // side: сдвиг вбок от центра дороги, м
   lastMark[0] = lastMark[1] = null;
   Object.assign(S, { x: pts[i].x + rights[i].x * side, z: pts[i].z + rights[i].z * side, h: Math.atan2(dirs[i].x, dirs[i].z), vx: 0, vz: 0, yaw: 0, vf: 0, vl: 0 });
@@ -632,12 +648,12 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (picking) {                                    // экран выбора машины
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectCar(carIdx - 1);
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') selectCar(carIdx + 1);
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') withPlayer(players[pickK], () => selectCar(carIdx - 1));
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') withPlayer(players[pickK], () => selectCar(carIdx + 1));
     if (e.code === 'Enter' || e.code === 'Space') closePicker();
     return;
   }
-  if (e.code === 'KeyR') placeAt(nearest(S.x, S.z).i);
+  for (const p of players) if (e.code === keyset(p.k).reset) withPlayer(p, () => placeAt(nearest(S.x, S.z).i));
   if (e.code === 'KeyC') openPicker();
   if (e.code === 'Enter') hostStart();
   if (e.code === 'KeyM') { sound.toggle(); showSound(); }
@@ -645,12 +661,20 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const phone = { s: 0, g: 0, b: 0, n: 0, at: -1e9 };
-const input = { s: 0, g: 0, b: 0 };
+let input = { s: 0, g: 0, b: 0 };
+// Раскладки. Один игрок: стрелки и WASD вместе. Несколько: WASD, стрелки, IJKL (у каждого свой сброс на трассу).
+const KEYMAP = [
+  { L: ['KeyA'], R: ['KeyD'], U: ['KeyW'], D: ['KeyS'], reset: 'KeyR', label: 'WASD' },
+  { L: ['ArrowLeft'], R: ['ArrowRight'], U: ['ArrowUp'], D: ['ArrowDown'], reset: 'Backspace', label: 'стрелки' },
+  { L: ['KeyJ'], R: ['KeyL'], U: ['KeyI'], D: ['KeyK'], reset: 'KeyU', label: 'IJKL' },
+];
+const KEYS_SOLO = { L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'], U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'], reset: 'KeyR', label: 'WASD / стрелки' };
+const keyset = k => players.length > 1 ? KEYMAP[k] : KEYS_SOLO;
+const held = list => list.some(c => keys[c]);
 function readInput(dt) {
-  const L = keys.ArrowLeft || keys.KeyA, R = keys.ArrowRight || keys.KeyD;
-  const U = keys.ArrowUp || keys.KeyW, D = keys.ArrowDown || keys.KeyS;
+  const ks = keyset(curK), L = held(ks.L), R = held(ks.R), U = held(ks.U), D = held(ks.D);
   const usingKeys = L || R || U || D;
-  if (!usingKeys && conn) {
+  if (!usingKeys && conn && curK === 0) {            // телефон ведёт первого игрока
     const fresh = performance.now() - phone.at < 500; // телефон замолчал: отпускаем педали
     input.s = phone.s; input.g = fresh ? phone.g : 0; input.b = fresh ? phone.b : 0;
   } else {
@@ -660,11 +684,92 @@ function readInput(dt) {
   if (race.phase === 'count' || picking) { input.g = 0; input.b = 0; } // стоим на старте до отсчёта
 }
 
+// ================= Несколько игроков на одном компьютере =================
+// Глобальные S, input, CAR, my, lap... всегда относятся к игроку curK. Чтобы посчитать другого,
+// withPlayer временно подставляет его переменные, вызывает функцию и возвращает всё обратно.
+// Так вся физика, круги и следы работают для любого числа игроков без переписывания.
+players.push({ k: 0, S, input, CAR, carIdx, my, myColor, running: false, lap: 0, next: 1, lastMark, slot: 0, laps: 0, fin: null,
+  cam: { h: S.h, pull: 0, y: 0 }, camera, place: 1 });
+function saveP(p) { p.carIdx = carIdx; p.my = my; p.myColor = myColor; p.running = running; p.lap = lap; p.next = next;
+  p.slot = race.slot; p.laps = race.laps; p.fin = race.fin; }
+function loadP(p) { S = p.S; input = p.input; CAR = p.CAR; carIdx = p.carIdx; my = p.my; myColor = p.myColor; running = p.running;
+  lap = p.lap; next = p.next; lastMark = p.lastMark; race.slot = p.slot; race.laps = p.laps; race.fin = p.fin; curK = p.k; }
+function withPlayer(p, fn) {
+  if (p.k === curK) return fn();
+  const cur = players[curK]; saveP(cur); loadP(p);
+  try { return fn(); } finally { saveP(p); loadP(cur); }
+}
+const idlePhase = () => players.length > 1 ? 'lobby' : 'solo';
+const canChangeLocals = () => !carLocked() && net.role !== 'host';
+const gridPlace = () => placeAt((N - 6 - 6 * race.slot) % N, race.slot % 2 ? 4 : -4);
+function addPlayer() {
+  const k = players.length;
+  const p = { k, S: { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0 },
+    input: { s: 0, g: 0, b: 0 }, CAR: { ...CARS[0], wheelBase: 2.5 }, carIdx: 0, my: null, myColor: null, running: false, lap: 0, next: 1,
+    lastMark: [null, null], slot: net.role === 'client' ? Math.min(k + 1, 3) : k, laps: 0, fin: null, cam: { h: 0, pull: 0, y: 0 },
+    camera: new THREE.PerspectiveCamera(55, 1, 0.1, 3000), place: k + 1 };
+  players.push(p);
+  let want = NaN; try { const v = localStorage.getItem('car' + k); if (v !== null) want = Math.floor(+v); } catch {}
+  if (!(want >= 0 && want < CARS.length)) want = (carIdx + k) % CARS.length;
+  withPlayer(p, () => { selectCar(want); gridPlace(); p.cam.h = S.h; });
+}
+function removePlayer() {
+  const p = players.pop();
+  if (p.my) disposeCar(p.my);
+  if (pickK >= players.length) pickK = 0;
+}
+function setLocals(n) {
+  n = clamp(Math.floor(n), 1, 3);
+  if (n === players.length || !canChangeLocals()) return;
+  while (players.length < n) addPlayer();
+  while (players.length > n) removePlayer();
+  document.body.classList.toggle('multi', n > 1);
+  if (net.role === 'solo') setPhase(idlePhase());
+  for (const p of players) withPlayer(p, () => { if (n > 1) gridPlace(); else placeAt(N - 5); p.cam.h = S.h; });
+  layoutHud(); buildPickTabs();
+}
+document.querySelectorAll('#locals button').forEach(b => { b.onclick = () => { setLocals(+b.dataset.n); b.blur(); }; });
+
+// Окна: один игрок на весь экран, двое рядом, трое в сетке 2×2 (четвёртая клетка пустая)
+function viewRects() {
+  const W = innerWidth, H = innerHeight, n = players.length;
+  if (n === 1) return [{ x: 0, y: 0, w: W, h: H }];
+  if (n === 2) return [{ x: 0, y: 0, w: W / 2, h: H }, { x: W / 2, y: 0, w: W / 2, h: H }];
+  const w = W / 2, h = H / 2;
+  return [{ x: 0, y: 0, w, h }, { x: w, y: 0, w, h }, { x: 0, y: h, w, h }];
+}
+const vhuds = [];
+function layoutHud() {
+  vhuds.forEach(e => e.remove()); vhuds.length = 0;
+  if (players.length < 2) return;
+  const rects = viewRects(), place = (el, r) => Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  players.forEach((p, i) => {
+    const el = document.createElement('div'); el.className = 'vh'; place(el, rects[i]);
+    el.innerHTML = '<div class="vhn"></div><div class="vhl"></div><div class="vhs"></div>';
+    document.body.append(el); vhuds[i] = el;
+  });
+  if (players.length === 3) {
+    const el = document.createElement('div'); el.className = 'vcell'; place(el, { x: innerWidth / 2 + 24, y: innerHeight / 2 + 24, w: innerWidth / 2 - 48, h: innerHeight / 2 - 48 });
+    el.innerHTML = KEYMAP.map((k, i) => `Игрок ${i + 1}: ${k.label}, сброс на трассу — ${k.reset.replace('Key', '').replace('Backspace', 'Backspace')}`).join('<br>');
+    document.body.append(el); vhuds.push(el);
+  }
+}
+addEventListener('resize', layoutHud);
+const setTxt = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+function updateViewHud() {                           // вызывается внутри withPlayer
+  const el = vhuds[curK]; if (!el) return;
+  el.style.setProperty('--c', hex(SLOT_COLORS[race.slot]));
+  setTxt(el.children[0], `Игрок ${curK + 1} · ${keyset(curK).label}`);
+  setTxt(el.children[1], race.phase === 'race' || race.phase === 'count'
+    ? (race.fin !== null ? 'Финиш! ' + fmt(race.fin) : `Круг ${Math.min(LAPS, race.laps + 1)}/${LAPS} · место ${players[curK].place}`) : '');
+  setTxt(el.children[2], Math.round(Math.abs(S.vf) * 3.6) + ' км/ч');
+}
+
 // ================= Физика =================
 let lastBuzz = 0, lastHit = -1;
 function buzz(ms, gap = 250) {
   const t = performance.now();
-  if (conn && conn.open && t - lastBuzz > gap) { lastBuzz = t; conn.send({ t: 'buzz', ms }); }
+  if (curK === 0 && conn && conn.open && t - lastBuzz > gap) { lastBuzz = t; conn.send({ t: 'buzz', ms }); }
 }
 function step(dt) {
   const near = nearest(S.x, S.z);
@@ -729,7 +834,7 @@ function step(dt) {
       S.x = t.x + nx * min; S.z = t.z + nz * min;
       if (vn < 0) {
         S.vx -= 1.3 * vn * nx; S.vz -= 1.3 * vn * nz;
-        if (vn < -3) { buzz(140); if (simTime - lastHit > 0.15) { lastHit = simTime; sound.hit(-vn / 20); } }
+        if (vn < -3) { buzz(140); if (curK === 0 && simTime - lastHit > 0.15) { lastHit = simTime; sound.hit(-vn / 20); } }
       }
     }
   }
@@ -824,38 +929,52 @@ $('name').oninput = e => { myName = e.target.value.trim().slice(0, 14); try { lo
 const nameOf = p => p.name || 'Игрок ' + (p.slot + 1);
 const num = (v, d = 0) => Number.isFinite(v) ? v : d;
 
-function setPhase(phase) { race.phase = phase; rebuildMine(); }
+function setPhase(phase) { race.phase = phase; for (const p of players) withPlayer(p, rebuildMine); }
 setInterval(() => {
   $('changeCar').disabled = carLocked();
   $('changeCar').textContent = carLocked() ? 'Сменить после финиша' : 'Сменить машину (C)';
 }, 250);
 
 // ---- хозяин
+// Слоты (цвета и места на старте): у хозяина первые, по числу его экранов, остальные раздаются игрокам друзей
+// по мере прихода их данных. У друга за одним компьютером может быть до 3 игроков, id игрока = <peer>#<номер>.
+function freeSlot() {
+  const used = new Set(players.map(p => p.slot));
+  for (const cl of net.clients.values()) for (const sl of cl.slots.values()) used.add(sl);
+  for (let i = 0; i < MAX_PLAYERS; i++) if (!used.has(i)) return i;
+  return -1;
+}
 function acceptPlayer(c) {
   c.on('open', () => {
-    if (net.role === 'client' || net.clients.size >= MAX_PLAYERS - 1) {
+    if (net.role === 'client' || net.clients.size >= MAX_PLAYERS - players.length) {
       c.send({ t: 'full' }); setTimeout(() => c.close(), 300); return;
     }
-    const used = new Set([0, ...[...net.clients.values()].map(p => p.slot)]);
-    let slot = 1; while (used.has(slot)) slot++;
-    net.clients.set(c.peer, { c, slot, seen: performance.now() });
-    if (net.role === 'solo') { net.role = 'host'; race.slot = 0; setPhase('lobby'); }
+    net.clients.set(c.peer, { c, slots: new Map(), seen: performance.now() });
+    if (net.role === 'solo') { net.role = 'host'; setPhase('lobby'); }
   });
   c.on('data', m => {
     const cl = net.clients.get(c.peer);
     if (!cl || cl.c !== c || !m || m.t !== 'st') return;
     cl.seen = performance.now();
-    gotState(c.peer, { ...m, slot: cl.slot });
+    const pi = clamp(Math.floor(num(m.pi)), 0, 2);
+    let slot = cl.slots.get(pi);
+    if (slot === undefined) {
+      slot = freeSlot();
+      if (slot < 0) { c.send({ t: 'full' }); return; }
+      cl.slots.set(pi, slot);
+    }
+    gotState(c.peer + '#' + pi, { ...m, slot });
   });
   c.on('close', () => {
     const cl = net.clients.get(c.peer);
     if (!cl || cl.c !== c) return;
-    net.clients.delete(c.peer); dropRemote(c.peer);
-    if (!net.clients.size && net.role === 'host') { net.role = 'solo'; setPhase('solo'); }
+    net.clients.delete(c.peer);
+    for (const id of [...remotes.keys()]) if (id.startsWith(c.peer + '#')) dropRemote(id);
+    if (!net.clients.size && net.role === 'host') { net.role = 'solo'; setPhase(idlePhase()); }
   });
 }
 function hostStart() {
-  if (net.role !== 'host') return;
+  if (net.role === 'client' || race.phase === 'solo') return;   // старт нажимает хозяин (или игроки за одним компьютером)
   race.round++;
   startCountdown(performance.now() + 3500);
 }
@@ -864,7 +983,9 @@ function hostStart() {
 function joinRoom() {
   if (net.hostConn) net.hostConn.close();
   for (const id of [...remotes.keys()]) dropRemote(id);
-  net.role = 'client'; net.msg = 'Подключаюсь к комнате…'; race.slot = 1; setPhase('lobby');
+  net.role = 'client'; net.msg = 'Подключаюсь к комнате…';
+  for (const p of players) withPlayer(p, () => { race.slot = Math.min(p.k + 1, 3); });
+  setPhase('lobby');
   const c = peer.connect(net.roomId, { metadata: { k: 'player' }, serialization: 'json', reliable: false });
   net.hostConn = c;
   const fail = setTimeout(() => {
@@ -881,7 +1002,7 @@ function joinRoom() {
   c.on('close', () => {
     if (c !== net.hostConn) return;
     clearTimeout(fail);
-    net.hostConn = null; net.role = 'solo'; setPhase('solo');
+    net.hostConn = null; net.role = 'solo'; setPhase(idlePhase());
     for (const id of [...remotes.keys()]) dropRemote(id);
     if (!net.msg) net.msg = 'Связь с комнатой потеряна.';
   });
@@ -891,7 +1012,11 @@ function gotRoom(m) {
   const seen = new Set();
   for (const p of m.p) {
     if (!p || typeof p.id !== 'string') continue;
-    if (p.id === gameId) { if (p.slot !== race.slot) { race.slot = clamp(Math.floor(num(p.slot)), 0, 3); rebuildMine(); } continue; }
+    if (p.id.startsWith(gameId + '#')) {             // это мои игроки: хозяин сообщает их места
+      const pl = players[+p.id.slice(gameId.length + 1)], sl = clamp(Math.floor(num(p.slot)), 0, 3);
+      if (pl) withPlayer(pl, () => { if (sl !== race.slot) { race.slot = sl; rebuildMine(); } });
+      continue;
+    }
     seen.add(p.id); gotState(p.id, p);
   }
   for (const id of [...remotes.keys()]) if (!seen.has(id)) dropRemote(id);
@@ -901,15 +1026,15 @@ function gotRoom(m) {
 
 // ---- общее
 function startCountdown(goAt) {
-  race.goAt = goAt; race.laps = 0; race.fin = null; running = false;
+  race.goAt = goAt;
   if (picking) closePicker();
+  for (const p of players) withPlayer(p, () => { race.laps = 0; race.fin = null; running = false; });
   setPhase('count');
-  const k = race.slot;                               // места на старте ёлочкой
-  placeAt((N - 6 - 6 * k) % N, k % 2 ? 4 : -4);
+  for (const p of players) withPlayer(p, gridPlace);  // места на старте ёлочкой
 }
 function myState(now) {
   const r2 = v => Math.round(v * 100) / 100;
-  return { at: now, name: myName, car: carIdx, x: r2(S.x), z: r2(S.z), h: r2(S.h), s: r2(S.steer), v: r2(S.vf),
+  return { at: now, pi: curK, name: curK === 0 ? myName : '', car: carIdx, x: r2(S.x), z: r2(S.z), h: r2(S.h), s: r2(S.steer), v: r2(S.vf),
     b: input.b > 0.05 ? 1 : 0, lap: race.laps, prog: running ? r2(S.i / N) : 0, fin: race.fin };
 }
 function gotState(id, m) {
@@ -956,8 +1081,10 @@ function predictRemotes(now) {
 function hitCars() {
   const R = 1.0;                                     // машина = два круга, спереди и сзади
   const myHalf = CAR.len / 2 - 1;
-  for (const r of remotes.values()) {
-    const o = r.near; if (!o) continue;
+  const others = [];
+  for (const r of remotes.values()) if (r.near) others.push(r.near);
+  if (players.length > 1) for (const p of players) if (p.k !== curK) others.push({ x: p.S.x, z: p.S.z, h: p.S.h, vx: p.S.vx, vz: p.S.vz, half: p.CAR.len / 2 - 1 });
+  for (const o of others) {
     if (Math.hypot(S.x - o.x, S.z - o.z) > 8) continue;
     for (const a of [-myHalf, myHalf]) for (const b of [-o.half, o.half]) {
       const ax = S.x + Math.sin(S.h) * a, az = S.z + Math.cos(S.h) * a;
@@ -971,7 +1098,7 @@ function hitCars() {
       if (vn < 0) {
         const k = 0.65 * vn;                          // равные массы, удар не очень упругий
         S.vx -= k * nx; S.vz -= k * nz;
-        if (vn < -2 && simTime - lastHit > 0.15) { lastHit = simTime; sound.hit(-vn / 15); buzz(120); }
+        if (vn < -2 && simTime - lastHit > 0.15) { lastHit = simTime; if (curK === 0) sound.hit(-vn / 15); buzz(120); }
       }
     }
   }
@@ -995,7 +1122,7 @@ function drawRemotes(now, dt) {
     const h = a.h + Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h)) * u;
     poseCar(r.mesh, x, z, h, a.s + (b.s - a.s) * u, a.v + (b.v - a.v) * u, b.b, dt);
     tagPos.set(x, 2.8, z).project(camera);
-    const show = tagPos.z < 1 && Math.hypot(x - S.x, z - S.z) < 120;
+    const show = players.length === 1 && tagPos.z < 1 && Math.hypot(x - S.x, z - S.z) < 120;
     r.tag.style.display = show ? '' : 'none';
     if (show) r.tag.style.transform = `translate(${(tagPos.x + 1) / 2 * innerWidth}px, ${(1 - tagPos.y) / 2 * innerHeight}px) translate(-50%, -100%)`;
   }
@@ -1005,12 +1132,17 @@ setInterval(() => {
   const now = performance.now();
   if (net.role === 'host') {
     for (const cl of net.clients.values()) if (now - cl.seen > 5000) cl.c.close();
-    const p = [{ id: gameId, slot: 0, ...myState(now) }];
-    for (const [id, r] of remotes) p.push(r.last);
+    for (const [id, r] of remotes) if (now - r.lastSeen > 4000) {   // друг убрал игрока с экрана: освобождаем место
+      const [peerId, pi] = id.split('#'), cl = net.clients.get(peerId);
+      if (cl) cl.slots.delete(+pi);
+      dropRemote(id);
+    }
+    const p = players.map(pl => withPlayer(pl, () => ({ id: gameId + '#' + pl.k, slot: race.slot, ...myState(now) })));
+    for (const r of remotes.values()) p.push(r.last);
     const msg = { t: 'room', ph: race.phase, rd: race.round, goIn: race.goAt - now, p };
     for (const cl of net.clients.values()) if (cl.c.open) cl.c.send(msg);
   } else if (net.role === 'client' && net.hostConn && net.hostConn.open) {
-    net.hostConn.send({ t: 'st', ...myState(now) });
+    for (const pl of players) withPlayer(pl, () => net.hostConn.send({ t: 'st', ...myState(now) }));
   }
 }, SEND_MS);
 
@@ -1025,26 +1157,34 @@ $('copy').onclick = async () => {
 $('again').onclick = () => { $('again').blur(); joinRoom(); };
 $('startBtn').onclick = () => { $('startBtn').blur(); hostStart(); };
 function roomUI() {
-  const me = { name: myName, slot: race.slot, lap: race.laps, prog: running ? S.i / N : 0, fin: race.fin, me: true };
-  const all = race.phase === 'solo' ? [] : [me, ...remotes.values()];
+  const mine = players.map(pl => withPlayer(pl, () => ({ name: pl.k === 0 ? myName : '', slot: race.slot, lap: race.laps,
+    prog: running ? S.i / N : 0, fin: race.fin, me: true, k: pl.k })));
+  const all = race.phase === 'solo' ? [] : [...mine, ...remotes.values()];
   const inRace = race.phase === 'count' || race.phase === 'race';
   all.sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || (b.lap + b.prog) - (a.lap + a.prog));
   $('players').innerHTML = '';
   all.forEach((p, i) => {
+    if (p.me) players[p.k].place = i + 1;
     const row = document.createElement('div'); row.className = 'pl' + (p.me ? ' me' : '');
     const dot = '#' + SLOT_COLORS[p.slot].toString(16).padStart(6, '0');
     const status = !inRace ? '' : p.fin !== null ? fmt(p.fin) : `круг ${Math.min(LAPS, p.lap + 1)}/${LAPS}`;
     row.innerHTML = `<b>${inRace ? i + 1 : ''}</b><i style="background:${dot}"></i><span></span><em>${status}</em>`;
-    row.querySelector('span').textContent = nameOf(p) + (p.me ? ' (ты)' : '');
+    row.querySelector('span').textContent = nameOf(p) + (p.me ? (players.length > 1 ? ` (${keyset(p.k).label})` : ' (ты)') : '');
     $('players').append(row);
   });
+  const allDone = race.phase === 'race' && all.every(p => p.fin !== null);
+  const multi = players.length > 1;
+  $('room').style.display = multi && !(race.phase === 'lobby' || allDone) ? 'none' : '';   // при игре вдвоём-втроём панель только до старта и после финиша
+  $('cars').style.display = multi && carLocked() ? 'none' : '';
   $('invite').style.display = net.role === 'client' ? 'none' : '';
-  $('startBtn').style.display = net.role === 'host' ? '' : 'none';
+  $('startBtn').style.display = net.role === 'client' || race.phase === 'solo' ? 'none' : '';
   $('startBtn').textContent = race.phase === 'lobby' ? 'Старт (Enter)' : 'Новый заезд (Enter)';
   $('again').style.display = net.roomId && net.role === 'solo' ? '' : 'none';
   $('roomMsg').textContent = net.msg || (net.role === 'client' && race.phase === 'lobby' ? 'Ждём, когда хозяин нажмёт «Старт».'
-    : net.role === 'solo' ? 'Отправь ссылку друзьям. Каждому нужен свой компьютер и свой телефон.'
-    : race.phase === 'race' && all.every(p => p.fin !== null) ? 'Заезд окончен!' : '');
+    : net.role === 'solo' && !multi ? 'Отправь ссылку друзьям. Каждому нужен свой компьютер и свой телефон.'
+    : allDone ? 'Заезд окончен!' : '');
+  document.querySelectorAll('#locals button').forEach(b => { b.classList.toggle('on', +b.dataset.n === players.length); b.disabled = !canChangeLocals(); });
+  $('locals').title = net.role === 'host' ? 'Число игроков нельзя менять, пока друзья в комнате: сначала выставь его, потом отправляй ссылку' : '';
 }
 setInterval(roomUI, 250);
 
@@ -1078,47 +1218,78 @@ function adaptQuality(dt) {
 
 // ================= Главный цикл =================
 const STEP = 1 / 120;
-let last = performance.now(), acc = 0, camH = S.h, camPull = 0, camY = 0;
+let last = performance.now(), acc = 0;
 const look = new THREE.Vector3();
+// Камера игрока: смотрит туда, куда едет машина, поэтому занос хорошо видно. Вызывается внутри withPlayer.
+function updateCam(p, now, dt) {
+  const c = p.camera, cm = p.cam;
+  const dir = S.vf > 4 ? Math.atan2(S.vx, S.vz) : S.h;
+  cm.h += Math.atan2(Math.sin(dir - cm.h), Math.cos(dir - cm.h)) * (1 - Math.exp(-5 * dt));
+  // При разгоне камера отъезжает назад, при торможении подъезжает: так чувствуется ускорение
+  cm.pull += (clamp(S.accel * 0.2, -1.6, 2) - cm.pull) * (1 - Math.exp(-3 * dt));
+  const back = 7.6 + Math.abs(S.vf) * 0.04 + cm.pull;
+  cm.y += (my.group.position.y - cm.y) * (1 - Math.exp(-6 * dt));   // высота земли под машиной
+  c.position.set(S.x - Math.sin(cm.h) * back, cm.y + 3.2 + cm.pull * 0.1, S.z - Math.cos(cm.h) * back);
+  look.set(S.x + Math.sin(cm.h) * 10, cm.y + 0.9, S.z + Math.cos(cm.h) * 10); c.lookAt(look);
+  if (picking && p.k === pickK) {                   // на экране выбора медленно облетаем машину
+    const a = S.h + 2.3 + now / 6000;
+    c.position.set(S.x + Math.sin(a) * 9, 3.6, S.z + Math.cos(a) * 9);
+    look.set(S.x, -1.6, S.z); c.lookAt(look);        // смотрим ниже машины, чтобы она была над карточками
+  }
+  if (TEST.cam && p.k === 0) {                      // для автотестов: камера под заданным углом к машине
+    const a = S.h + TEST.cam.a, d = TEST.cam.d;
+    c.position.set(S.x + Math.sin(a) * d, my.group.position.y + TEST.cam.y, S.z + Math.cos(a) * d);
+    look.set(S.x, my.group.position.y + 0.7, S.z); c.lookAt(look);
+  }
+}
+// Солнце (тени) и снежинки привязаны к камере того, кого рисуем
+function aimSun(p, viewH) {
+  withPlayer(p, () => { sun.target.position.set(S.x, p.cam.y, S.z); });
+  sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
+  flakes.uniforms.center.value.copy(p.camera.position);
+  flakes.uniforms.scale.value = viewH * renderer.getPixelRatio();
+}
+function renderFrame() {
+  if (players.length === 1 || picking) {            // один вид на весь экран (на выборе машины — выбираемого игрока)
+    const p = players[picking ? pickK : 0], c = p.camera;
+    c.aspect = innerWidth / innerHeight; c.fov = 55; c.updateProjectionMatrix();
+    aimSun(p, innerHeight);
+    if (composer) { composer.passes[0].camera = c; composer.render(); } else renderer.render(scene, c);
+    return;
+  }
+  // Разделённый экран: без постобработки, у каждого игрока своя область
+  const rects = viewRects(), H = innerHeight;
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); renderer.clear();
+  renderer.setScissorTest(true);
+  players.forEach((p, i) => {
+    const r = rects[i], c = p.camera;
+    renderer.setViewport(r.x, H - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, H - r.y - r.h, r.w, r.h);
+    c.aspect = r.w / r.h; c.fov = c.aspect < 1.1 ? 70 : 55; c.updateProjectionMatrix();
+    aimSun(p, r.h);
+    renderer.render(scene, c);
+  });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000, 0, 0.1); last = now; acc += dt;
   adaptQuality(dt);
-  readInput(dt);
+  for (const p of players) withPlayer(p, () => readInput(dt));
   predictRemotes(now);
-  while (acc >= STEP) { step(STEP); acc -= STEP; simTime += STEP; }
+  while (acc >= STEP) { for (const p of players) withPlayer(p, () => step(STEP)); acc -= STEP; simTime += STEP; }
 
   if (race.phase === 'count' && now >= race.goAt) { setPhase('race'); race.go = simTime; }
-  poseCar(my, S.x, S.z, S.h, S.steer, S.vf, input.b > 0.05, dt);
-  my.body.rotation.z += (clamp(S.yaw * S.vf * 0.005, -0.08, 0.08) - my.body.rotation.z) * Math.min(1, 8 * dt);
-  my.body.rotation.x += (clamp(-S.accel * 0.004, -0.05, 0.05) - my.body.rotation.x) * Math.min(1, 8 * dt);
-  updateMarks();
+  for (const p of players) withPlayer(p, () => {
+    poseCar(my, S.x, S.z, S.h, S.steer, S.vf, input.b > 0.05, dt);
+    my.body.rotation.z += (clamp(S.yaw * S.vf * 0.005, -0.08, 0.08) - my.body.rotation.z) * Math.min(1, 8 * dt);
+    my.body.rotation.x += (clamp(-S.accel * 0.004, -0.05, 0.05) - my.body.rotation.x) * Math.min(1, 8 * dt);
+    updateMarks();
+    updateCam(p, now, dt);
+    updateViewHud();
+  });
   drawRemotes(now, dt);
 
-  // Камера смотрит туда, куда едет машина, поэтому занос хорошо видно
-  const dir = S.vf > 4 ? Math.atan2(S.vx, S.vz) : S.h;
-  camH += Math.atan2(Math.sin(dir - camH), Math.cos(dir - camH)) * (1 - Math.exp(-5 * dt));
-  // При разгоне камера отъезжает назад, при торможении подъезжает: так чувствуется ускорение
-  camPull += (clamp(S.accel * 0.2, -1.6, 2) - camPull) * (1 - Math.exp(-3 * dt));
-  const back = 7.6 + Math.abs(S.vf) * 0.04 + camPull;
-  const gy = my.group.position.y;                  // высота земли под машиной
-  camY += (gy - camY) * (1 - Math.exp(-6 * dt));
-  camera.position.set(S.x - Math.sin(camH) * back, camY + 3.2 + camPull * 0.1, S.z - Math.cos(camH) * back);
-  look.set(S.x + Math.sin(camH) * 10, camY + 0.9, S.z + Math.cos(camH) * 10); camera.lookAt(look);
-  if (picking) {                                    // на экране выбора медленно облетаем машину
-    const a = S.h + 2.3 + now / 6000;
-    camera.position.set(S.x + Math.sin(a) * 9, 3.6, S.z + Math.cos(a) * 9);
-    look.set(S.x, -1.6, S.z); camera.lookAt(look);   // смотрим ниже машины, чтобы она была над карточками
-  }
-  if (TEST.cam) {                                   // для автотестов: камера под заданным углом к машине
-    const a = S.h + TEST.cam.a, d = TEST.cam.d;
-    camera.position.set(S.x + Math.sin(a) * d, my.group.position.y + TEST.cam.y, S.z + Math.cos(a) * d);
-    look.set(S.x, my.group.position.y + 0.7, S.z); camera.lookAt(look);
-  }
-  sun.target.position.set(S.x, camY, S.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
-  flakes.uniforms.time.value = now / 1000; flakes.uniforms.center.value.copy(camera.position);
-  flakes.uniforms.scale.value = innerHeight * renderer.getPixelRatio();
-
+  // Дальше всё про первого игрока (curK === 0): его цифры на экране и звук мотора
   $('kmh').textContent = Math.round(Math.abs(S.vf) * 3.6);
   $('lap').textContent = fmt(running ? simTime - lap : 0);
   const left = (race.goAt - now) / 1000;
@@ -1127,13 +1298,14 @@ function frame(now) {
   lastBeep = beepNow;
   sound.update({ v: S.vf, top: CAR.topSpeed, gas: input.g, slip: S.slip, off: S.off, brake: input.b });
   $('count').textContent = race.phase === 'count' ? Math.ceil(left) : race.phase === 'race' && left > -1 ? 'Старт!'
-    : race.fin !== null && race.phase === 'race' ? 'Финиш! ' + fmt(race.fin) : '';
+    : players.length === 1 && race.fin !== null && race.phase === 'race' ? 'Финиш! ' + fmt(race.fin) : '';
   $('raceLap').textContent = race.phase === 'race' && race.fin === null ? `Круг ${Math.min(LAPS, race.laps + 1)} из ${LAPS}` : '';
   const prog = running ? S.i / N : 0;               // старт в точке 0, поэтому номер точки = доля круга
   $('progFill').style.width = prog * 100 + '%'; $('progText').textContent = Math.floor(prog * 100) + '%';
   $('iS').style.left = 50 + Math.min(0, input.s) * 50 + '%'; $('iS').style.width = Math.abs(input.s) * 50 + '%';
   $('iG').style.width = input.g * 100 + '%'; $('iB').style.width = input.b * 100 + '%';
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  renderFrame();
 }
 requestAnimationFrame(frame);
-window.debug = { TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
+layoutHud();
+window.debug = { acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
