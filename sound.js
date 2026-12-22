@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function createSound() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return { update() {}, hit() {}, beep() {}, toggle() { return false; }, get on() { return false; }, get ready() { return true; }, unlock() {} };
+  if (!AC) return { update() {}, shift() {}, hit() {}, beep() {}, toggle() { return false; }, get on() { return false; }, get ready() { return true; }, unlock() {} };
   const ctx = new AC();
   let on = true;
   try { on = localStorage.getItem('sound') !== 'off'; } catch {}
@@ -57,24 +57,31 @@ export function createSound() {
       return on;
     },
     // v скорость м/с, top макс. скорость, gas 0..1, slip угол заноса, off на снегу, brake 0..1
-    update({ v, top, gas, slip, off, brake }) {
+    update({ v, top, gas, slip, off, brake, rpm: rn, gear: gr, cut }) {
       if (ctx.state !== 'running') return;
       const s = clamp(Math.abs(v) / top, 0, 1);
       let gear = 1; while (gear < GEARS.length - 1 && s > GEARS[gear]) gear++;
       const lo = GEARS[gear - 1], hi = GEARS[gear];
       let target = 0.25 + 0.75 * clamp((s - lo) / (hi - lo), 0, 1);
       if (s < 0.02) target = 0.18 + gas * 0.5;       // стоим: холостые, газ даёт перегазовку
-      rpm += (target - rpm) * 0.25;
+      if (rn != null) { target = 0.15 + 0.85 * rn; gear = gr > 0 ? gr : 1; }   // настоящие обороты и передача из игры
+      rpm += (target - rpm) * (rn != null ? 0.4 : 0.25);
       const f = 38 + rpm * 110 + gear * 6;
       for (const { o, mul } of oscs) set(o.frequency, f * mul, 0.03);
       set(engFilter.frequency, 250 + rpm * 900 + gas * 900);
-      set(engGain.gain, 0.12 + gas * 0.12 + rpm * 0.05);
+      set(engGain.gain, cut ? 0.03 : 0.12 + gas * 0.12 + rpm * 0.05, cut ? 0.01 : 0.06);   // при переключении звук на миг проваливается
 
-      const skid = Math.abs(v) > 4 ? clamp((slip - 0.1) * 3, 0, 1) + (brake > 0.7 && v > 10 ? 0.5 : 0) : 0;
+      const skid = Math.abs(v) > 4 ? clamp((slip - 0.1) * 3, 0, 1) + 0 : 0;
       set(tyre.g.gain, off ? 0 : clamp(skid, 0, 1) * 0.35);
       set(tyre.f.frequency, 1200 + clamp(Math.abs(v) * 15, 0, 600));
       set(snow.g.gain, off ? clamp(Math.abs(v) / 15, 0, 1) * 0.5 : 0);
       set(wind.g.gain, s * s * 0.25);
+    },
+    // Переключение передачи: короткий «пшик» и щелчок
+    shift(d) {
+      if (ctx.state !== 'running') return;
+      set(wind.g.gain, d > 0 ? 0.3 : 0.18, 0.005);
+      set(tyre.g.gain, 0.05, 0.005);
     },
     // Удар о дерево, strength 0..1
     hit(strength) {

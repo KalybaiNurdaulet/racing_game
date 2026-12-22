@@ -14,6 +14,9 @@
   #time { right: 24px; top: 24px; text-align: right; }
   #lap { font-size: 26px; font-weight: 600; }
   #net { left: 24px; top: 24px; }
+  #gauge { right: 24px; bottom: 76px; width: 208px; height: 208px; padding: 4px; border-radius: 50%; background: none; }
+  #gauge canvas { display: block; width: 200px; height: 200px; }
+  body.multi #gauge { display: none; }
   #inputs { left: 24px; bottom: 24px; width: 190px; font-size: 14px; }
   .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; } .row span { width: 56px; }
   .m { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .2); position: relative; overflow: hidden; }
@@ -70,7 +73,7 @@
   .card .sw { height: 6px; border-radius: 3px; margin-bottom: 6px; } .card .row { margin: 1px 0; font-size: 12px; } .card .row span { width: 62px; }
   #go { margin-top: 8px; font: 600 16px system-ui, sans-serif; padding: 9px 32px; border: 0; border-radius: 10px; background: #f2b84b; color: #14212b; cursor: pointer; }
   body.picking #speed, body.picking #join { display: none; }
-  #join { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); width: clamp(380px, calc(100vw - 580px), 480px); display: flex; align-items: center; gap: 14px; background: rgba(255, 255, 255, .94); border-radius: 14px; padding: 10px 14px; }
+  #join { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: clamp(380px, calc(100vw - 580px), 480px); display: flex; align-items: center; gap: 14px; background: rgba(255, 255, 255, .94); border-radius: 14px; padding: 10px 14px; }
   #join { transition: opacity .3s; }
   #join .jq { flex: none; width: 104px; } #join .jt { flex: 1; min-width: 0; }
   #join h2 { font-size: 15px; margin-bottom: 2px; } #join p { font-size: 12px; margin-top: 2px; color: #42545f; line-height: 1.25; }
@@ -87,7 +90,7 @@
 <div class="box" id="mini"><div id="miniPlace"></div><canvas id="miniMap" width="360" height="360"></canvas></div>
 <div id="count"></div>
 <div id="opts"><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
-<div class="box" id="speed"><span id="kmh">0</span> <small>км/ч</small></div>
+<div class="box" id="gauge"><canvas id="tach" width="400" height="400"></canvas></div>
 <div class="box" id="inputs">
   <div class="row"><span>Руль</span><div class="m"><i id="iS" style="background:#f2b84b"></i></div></div>
   <div class="row"><span>Газ</span><div class="m"><i id="iG" style="background:#46b982"></i></div></div>
@@ -120,6 +123,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=29"></script>
+<script type="module" src="game.js?v=33"></script>
 </body>
 </html>
