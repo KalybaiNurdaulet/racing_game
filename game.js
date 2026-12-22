@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { createSound } from './sound.js';
+import { Sky } from './addons/objects/Sky.js';
+import { EffectComposer } from './addons/postprocessing/EffectComposer.js';
+import { RenderPass } from './addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './addons/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from './addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
+import { createSound } from './sound.js?v=8';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -8,62 +15,159 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // engine разгон м/с², brake торможение м/с², topSpeed м/с (50 = 180 км/ч), reverse скорость назад,
 // maxSteer угол колёс на малой скорости, gripRoad/gripSnow сцепление на дороге и снегу (меньше = больше заносов),
 // slide насколько машина поворачивает сильнее, чем держат шины.
-// Внешний вид: color, w ширина, len длина, h высота кузова, cab длина кабины, wheel радиус колеса.
+// Внешний вид (упрощённый, без логотипов): color, w ширина, len длина, wheel радиус колеса,
+// shape силуэт сбоку: высоты nose/belt/tail/roof (м от земли) и расстояния от переднего бампера:
+// ws начало лобового стекла, roofF/roofR начало и конец крыши, rw конец заднего стекла.
+// wing антикрыло (0 губа, 0.5 утиный хвост, 1 большое на стойках), exhaust число выхлопных труб с каждой стороны ×2.
+// model (необязательно): GLB-модель вместо процедурной, например { url: 'models/car.glb', rotY: 0 }.
+//   Только модели с лицензией! rotY поворот в градусах, если модель смотрит не вперёд. См. applyModel.
+// Характеристики подобраны так, чтобы машины были примерно равны: у каждой своя сильная сторона.
 const CARS = [
-  { name: 'Седан', color: 0xd9482f, w: 1.75, len: 4.0, h: 0.5, cab: 2.0, wheel: 0.34,
-    engine: 10, brake: 15, topSpeed: 50, reverse: 8, maxSteer: 0.55, gripRoad: 15.5, gripSnow: 7, slide: 1.2 },
-  { name: 'Спорт', color: 0xf2b84b, w: 1.85, len: 4.3, h: 0.4, cab: 1.6, wheel: 0.33,
-    engine: 13, brake: 17, topSpeed: 58, reverse: 8, maxSteer: 0.5, gripRoad: 14.5, gripSnow: 5.5, slide: 1.35 },
-  { name: 'Ралли', color: 0x2f7fc1, w: 1.75, len: 3.8, h: 0.5, cab: 1.9, wheel: 0.36,
-    engine: 11, brake: 14, topSpeed: 47, reverse: 8, maxSteer: 0.6, gripRoad: 14.5, gripSnow: 11, slide: 1.3 },
-  { name: 'Внедорожник', color: 0x4f7a3a, w: 1.95, len: 4.4, h: 0.7, cab: 2.4, wheel: 0.45,
-    engine: 8, brake: 12, topSpeed: 42, reverse: 7, maxSteer: 0.5, gripRoad: 17, gripSnow: 12, slide: 1.1 },
+  { name: 'Nissan Skyline R34 GT-R', about: 'Полный привод: лучше всех на снегу', color: 0x1b3a9a,
+    w: 1.79, len: 4.6, wheel: 0.34, wing: 1, exhaust: 2,
+    model: { url: 'models/nissan-r34.glb', rotY: 0 },
+    shape: { nose: 0.66, belt: 0.92, tail: 0.95, roof: 1.36, ws: 1.35, roofF: 2.05, roofR: 3.0, rw: 3.55 },
+    engine: 11.5, brake: 16, topSpeed: 55, reverse: 8, maxSteer: 0.57, gripRoad: 20.5, gripSnow: 10.5, slide: 1.15 },
+  { name: 'Ford Mustang GT', about: 'Самый мощный и быстрый, но скользкий', color: 0xd9480f,
+    w: 1.92, len: 4.8, wheel: 0.36, wing: 0, exhaust: 4,
+    shape: { nose: 0.72, belt: 0.96, tail: 0.93, roof: 1.38, ws: 1.8, roofF: 2.45, roofR: 3.15, rw: 4.15 },
+    engine: 12.5, brake: 15, topSpeed: 58, reverse: 8, maxSteer: 0.55, gripRoad: 18.9, gripSnow: 7.2, slide: 1.3 },
+  { name: 'Porsche 911 GTS', about: 'Лучшие тормоза и повороты', color: 0xd5d8db,
+    w: 1.85, len: 4.5, wheel: 0.35, wing: 0.5, exhaust: 2,
+    shape: { nose: 0.6, belt: 0.88, tail: 0.96, roof: 1.3, ws: 1.25, roofF: 1.95, roofR: 2.6, rw: 4.05 },
+    engine: 12, brake: 18.5, topSpeed: 54.5, reverse: 8, maxSteer: 0.59, gripRoad: 22.1, gripSnow: 8.2, slide: 1.2 },
+  { name: 'BMW M5 F10', about: 'Тяжёлый, мощный и очень устойчивый', color: 0x0b5fd6,
+    w: 1.9, len: 4.9, wheel: 0.36, wing: 1, exhaust: 4,
+    shape: { nose: 0.7, belt: 0.98, tail: 1.0, roof: 1.45, ws: 1.45, roofF: 2.15, roofR: 3.4, rw: 4.0 },
+    engine: 12, brake: 15.5, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 20, gripSnow: 8.8, slide: 1.1 },
+  { name: 'Mitsubishi Lancer Evolution IX', about: 'Полный привод, цепкий и резкий', color: 0xc8202a,
+    model: { url: 'models/lancer-evo-ix.glb', rotY: 0 },
+    w: 1.81, len: 4.49, wheel: 0.33, wing: 1, exhaust: 2,
+    shape: { nose: 0.68, belt: 0.95, tail: 1.0, roof: 1.43, ws: 1.35, roofF: 2.0, roofR: 3.1, rw: 3.6 },
+    engine: 11.8, brake: 16, topSpeed: 54, reverse: 8, maxSteer: 0.58, gripRoad: 21.1, gripSnow: 9.9, slide: 1.12 },
+  { name: 'Ford Mustang Boss 302', about: 'Классический мускул: мощный, но хвост играет', color: 0xf2b84b,
+    model: { url: 'models/mustang-boss302.glb', rotY: 0 },
+    w: 1.88, len: 4.7, wheel: 0.35, wing: 0.5, exhaust: 2,
+    shape: { nose: 0.7, belt: 0.95, tail: 0.95, roof: 1.3, ws: 1.8, roofF: 2.4, roofR: 3.1, rw: 3.9 },
+    engine: 12.3, brake: 14.5, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 18.4, gripSnow: 7.2, slide: 1.3 },
+  { name: 'Porsche 718 Cayman GTS', about: 'Среднемоторный: лучшие повороты', color: 0xd5d8db,
+    model: { url: 'models/porsche-718-gts.glb', rotY: 0 },
+    w: 1.8, len: 4.4, wheel: 0.34, wing: 0, exhaust: 2,
+    shape: { nose: 0.6, belt: 0.85, tail: 0.95, roof: 1.28, ws: 1.2, roofF: 1.9, roofR: 2.7, rw: 3.5 },
+    engine: 11.8, brake: 18, topSpeed: 53.5, reverse: 8, maxSteer: 0.6, gripRoad: 22.1, gripSnow: 8.2, slide: 1.2 },
+  { name: 'BMW M5 E39', about: 'Лёгкий старый M5: ровный во всём', color: 0x1b2a4a,
+    model: { url: 'models/bmw-m5-e39.glb', rotY: 0 },
+    w: 1.8, len: 4.78, wheel: 0.34, wing: 0, exhaust: 4,
+    shape: { nose: 0.7, belt: 0.97, tail: 0.98, roof: 1.4, ws: 1.5, roofF: 2.2, roofR: 3.3, rw: 4.0 },
+    engine: 11.7, brake: 15.5, topSpeed: 55, reverse: 8, maxSteer: 0.56, gripRoad: 20, gripSnow: 9.4, slide: 1.12 },
+  { name: 'BMW M5 E60', about: 'Мощный V10, тяжёлый на скользком', color: 0x6c6f73,
+    model: { url: 'models/bmw-m5-e60.glb', rotY: 0 },
+    w: 1.85, len: 4.85, wheel: 0.35, wing: 0, exhaust: 4,
+    shape: { nose: 0.7, belt: 0.98, tail: 1.0, roof: 1.42, ws: 1.5, roofF: 2.2, roofR: 3.4, rw: 4.0 },
+    engine: 12.4, brake: 15, topSpeed: 57, reverse: 8, maxSteer: 0.55, gripRoad: 19.4, gripSnow: 7.7, slide: 1.2 },
+  { name: 'Corvette C6.R', about: 'Гоночная: быстрая и с лучшими тормозами', color: 0xf5c400,
+    model: { url: 'models/corvette-c6r.glb', rotY: 0 },
+    w: 1.95, len: 4.5, wheel: 0.36, wing: 1, exhaust: 2,
+    shape: { nose: 0.55, belt: 0.8, tail: 0.95, roof: 1.2, ws: 1.5, roofF: 2.1, roofR: 3.0, rw: 3.6 },
+    engine: 12.2, brake: 18.5, topSpeed: 56, reverse: 8, maxSteer: 0.56, gripRoad: 21.6, gripSnow: 6.6, slide: 1.25 },
 ];
 const CAR = { ...CARS[0], wheelBase: 2.5 }; // текущая машина
-const ROAD = 5.5;   // половина ширины дороги, м
+const ROAD = 9;     // половина ширины дороги, м
 
 const sound = createSound();
+const TEST = { road: false, cam: null };  // для автотестов: везде дорога; своя камера
 
 // ================= Сцена =================
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Качество: low (слабый ноутбук), mid, high. Влияет только на картинку, не на физику.
+let QUALITY = 'high';
+try { QUALITY = localStorage.getItem('quality') || 'high'; } catch {}
+const Q = { low: { ratio: 1, shadow: 1024, bloom: false, flakes: 1500 },
+  mid: { ratio: 1.5, shadow: 2048, bloom: true, flakes: 4000 },
+  high: { ratio: 2, shadow: 4096, bloom: true, flakes: 8000 } }[QUALITY] || { ratio: 2, shadow: 4096, bloom: true, flakes: 8000 };
+
+const renderer = new THREE.WebGLRenderer({ antialias: !Q.bloom, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xcfdde6);
-scene.fog = new THREE.Fog(0xcfdde6, 50, 230);
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const FOG = 0xc4d2df;
+scene.fog = new THREE.Fog(FOG, 30, 650);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
+
+// Небо с низким зимним солнцем; из него же строится отражение для блестящих поверхностей
+const sky = new Sky(); sky.scale.setScalar(2500);
+const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 14), THREE.MathUtils.degToRad(215));
+Object.assign(sky.material.uniforms, {});
+sky.material.uniforms.turbidity.value = 6;
+sky.material.uniforms.rayleigh.value = 1.6;
+sky.material.uniforms.mieCoefficient.value = 0.004;
+sky.material.uniforms.mieDirectionalG.value = 0.85;
+sky.material.uniforms.sunPosition.value.copy(sunDir);
+scene.add(sky);
+{
+  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+  envScene.add(sky.clone());
+  scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+  scene.environmentIntensity = 0.7;
+}
+
+scene.add(new THREE.HemisphereLight(0xdde8f5, 0x9aa8b5, 0.6));
+const sun = new THREE.DirectionalLight(0xffe2c0, 2.6);
+sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 });
+scene.add(sun, sun.target);
+
+// Постобработка: лёгкое свечение фар и бликов
+let composer = null;
+if (Q.bloom) {
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.25, 0.5, 0.92));
+  composer.addPass(new OutputPass());
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
-scene.add(new THREE.HemisphereLight(0xe8f3fa, 0x8ea3b2, 2.1));
-const sun = new THREE.DirectionalLight(0xfff0d8, 2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 220 });
-scene.add(sun, sun.target);
-const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
-
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), mat(0xe9f0f4));
-ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
+const texLoader = new THREE.TextureLoader();
+function tex(name, repeat, color = false) {
+  const t = texLoader.load('tex/' + name);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (color) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 // ================= Трасса =================
+// Длинная трасса в духе Blur: ~2.1 км, широкая, быстрые виражи, S-связка и один тугой поворот (радиус ~30 м)
 const curve = new THREE.CatmullRomCurve3([
-  [0, 0], [0, 90], [25, 160], [95, 185], [150, 150], [150, 90], [200, 45], [265, 40],
-  [290, -20], [250, -80], [180, -75], [140, -120], [80, -165], [15, -140], [0, -70],
+  [0, 0], [0, 120], [0, 230], [40, 300], [120, 330], [200, 320], [260, 270], [300, 210], [370, 185], [440, 195],
+  [500, 160], [510, 90], [470, 30], [400, 0], [380, -70], [415, -135], [480, -175], [505, -240], [450, -300],
+  [360, -305], [260, -275], [190, -210], [120, -170], [50, -180], [-10, -140], [-30, -70],
 ].map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
-const N = 900;
+const N = 1800;
 const pts = curve.getSpacedPoints(N).slice(0, N);
 const trackLength = curve.getLength();
 const dirs = pts.map((p, i) => pts[(i + 1) % N].clone().sub(pts[(i + N - 1) % N]).normalize());
 const rights = dirs.map(d => new THREE.Vector3(-d.z, 0, d.x));
 
 // Лента вдоль трассы между смещениями a и b (dash: пунктир)
-function ribbon(a, b, y, color, dash = false) {
-  const v = [], idx = [];
-  for (let i = 0; i < N; i++) for (const o of [a, b]) v.push(pts[i].x + rights[i].x * o, y, pts[i].z + rights[i].z * o);
+function ribbon(a, b, y, material, dash = false) {
+  const v = [], uv = [], idx = [];
+  let along = 0;
+  for (let i = 0; i < N; i++) {
+    if (i) along += pts[i].distanceTo(pts[i - 1]);
+    for (const [k, o] of [[0, a], [1, b]]) { v.push(pts[i].x + rights[i].x * o, y, pts[i].z + rights[i].z * o); uv.push(k * (b - a) / 6, along / 6); }
+  }
   for (let i = 0; i < N; i++) {
     if (dash && i % 6 > 2) continue;
     const j = (i + 1) % N;
@@ -71,20 +175,32 @@ function ribbon(a, b, y, color, dash = false) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat(color, { side: THREE.DoubleSide, flatShading: false }));
+  material.side = THREE.DoubleSide;
+  const m = new THREE.Mesh(g, material);
   m.receiveShadow = true; scene.add(m);
 }
-ribbon(-ROAD, ROAD, 0.03, 0x66788a);
-ribbon(-ROAD + 0.3, -ROAD + 0.5, 0.06, 0xf4f8fa);
-ribbon(ROAD - 0.5, ROAD - 0.3, 0.06, 0xf4f8fa);
-ribbon(-0.09, 0.09, 0.06, 0xf4f8fa, true);
+const asphalt = mat(0xd4dae0, {
+  map: tex('asphalt_02_diff_1k.jpg', 1, true), normalMap: tex('asphalt_02_nor_gl_1k.jpg', 1),
+  roughnessMap: tex('asphalt_02_arm_1k.jpg', 1), aoMap: tex('asphalt_02_arm_1k.jpg', 1), roughness: 1,
+  polygonOffset: true, polygonOffsetFactor: -1,
+});
+const paintLine = mat(0xf4f6f8, { roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
+ribbon(-ROAD, ROAD, 0.03, asphalt);
+ribbon(-ROAD - 1.2, -ROAD, 0.025, mat(0xdfe6ec, { roughness: 0.9 })); // укатанный снег по краям
+ribbon(ROAD, ROAD + 1.2, 0.025, mat(0xdfe6ec, { roughness: 0.9 }));
+ribbon(-ROAD + 0.3, -ROAD + 0.5, 0.05, paintLine);
+ribbon(ROAD - 0.5, ROAD - 0.3, 0.05, paintLine);
+ribbon(-0.09, 0.09, 0.05, paintLine, true);
+ribbon(-ROAD / 2 - 0.08, -ROAD / 2 + 0.08, 0.05, paintLine, true); // полосы движения
+ribbon(ROAD / 2 - 0.08, ROAD / 2 + 0.08, 0.05, paintLine, true);
 
 // Линия старта
-for (let i = 0; i < 11; i++) for (let j = 0; j < 2; j++) {
+for (let i = 0; i < 2 * ROAD; i++) for (let j = 0; j < 2; j++) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat((i + j) % 2 ? 0x1d2a33 : 0xffffff));
   m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
-  m.position.set(-5 + i, 0.08, j); scene.add(m);
+  m.position.set(-ROAD + 0.5 + i, 0.07, j); scene.add(m);
 }
 
 function nearest(x, z) {
@@ -96,76 +212,321 @@ function nearest(x, z) {
   return { i: best, dist: Math.sqrt(d) };
 }
 
+// ================= Рельеф =================
+// У трассы ровно, дальше холмы, ещё дальше горы. Физика остаётся плоской: машина только поднимается по высоте.
+const CENTER = { x: 240, z: 10 };
+function hills(x, z) {
+  return Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 + 0.4) * 1.0
+    + Math.sin(x * 0.047 - z * 0.033 + 2.1) * 0.5
+    + Math.sin(x * 0.009 + z * 0.012 + 4.0) * 1.6
+    + Math.sin(x * 0.11 + z * 0.07) * 0.12;
+}
+function groundH(x, z, dist) {
+  const flat = clamp((dist - ROAD - 6) / 30, 0, 1);  // плавно от края дороги
+  const far = Math.max(0, Math.hypot(x - CENTER.x, z - CENTER.z) - 420);
+  return flat * flat * (hills(x, z) * (2.2 + far * 0.1) + far * far * 0.0009);
+}
+function heightAt(x, z) { return groundH(x, z, nearest(x, z).dist); }
+
+{
+  const SIZE = 2400, SEG = 240;
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG).rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + CENTER.x, z = p.getZ(i) + CENTER.z;
+    p.setXYZ(i, x, groundH(x, z, nearest(x, z).dist) - 0.02, z);
+  }
+  g.computeVertexNormals();
+  const snowMat = mat(0xf4f7fb, {
+    roughness: 1, normalMap: tex('snow_02_nor_gl_1k.jpg', SIZE / 9), normalScale: new THREE.Vector2(0.7, 0.7),
+    roughnessMap: tex('snow_02_arm_1k.jpg', SIZE / 9),
+  });
+  const ground = new THREE.Mesh(g, snowMat);
+  ground.receiveShadow = true; scene.add(ground);
+}
+
 // Одинаковые «случайные» числа у всех игроков, чтобы лес совпадал
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ================= Лес и вешки =================
+// Ближний лес (до 75 м) как раньше, дальний — на холмах. Всё из seed, поэтому у всех игроков одинаково.
 const trees = [];
 for (let k = 0; k < 6000 && trees.length < 750; k++) {
   const x = -90 + rnd() * 470, z = -255 + rnd() * 530, d = nearest(x, z).dist;
-  if (d > ROAD + 5 && d < 75) trees.push({ x, z, s: 0.8 + rnd() * 0.9, r: rnd() * 6 });
+  if (d > ROAD + 5 && d < 75) trees.push({ x, z, s: 0.8 + rnd() * 0.9, r: rnd() * 6, d });
+}
+for (let k = 0; k < 12000 && trees.length < 3200; k++) {
+  const x = CENTER.x - 420 + rnd() * 840, z = CENTER.z - 440 + rnd() * 880, d = nearest(x, z).dist;
+  if (d >= 75 && Math.hypot(x - CENTER.x, z - CENTER.z) < 430) trees.push({ x, z, s: 0.9 + rnd() * 1.1, r: rnd() * 6, d });
+}
+for (const t of trees) t.y = groundH(t.x, t.z, t.d);
+
+// Ель: ствол и ярусы веток, сверху на ветках снег. Три варианта формы.
+function pine(variant) {
+  let s = 99 + variant * 31;
+  const rr = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const parts = [];
+  const color = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c(i, a); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
+  const trunk = new THREE.CylinderGeometry(0.16, 0.28, 2.2, 7).toNonIndexed().translate(0, 1.1, 0);
+  color(trunk, (i, a) => a.set([0.24, 0.17, 0.13], i * 3));
+  parts.push(trunk);
+  const layers = 5 + variant, green = new THREE.Color(), snow = new THREE.Color(0.93, 0.96, 1.0);
+  for (let k = 0; k < layers; k++) {
+    const f = k / layers, r = 2.5 * (1 - f * 0.82) * (0.9 + rr() * 0.2), h = 2.3 - f * 0.6, y = 1.4 + k * (6.5 / layers);
+    const g0 = new THREE.ConeGeometry(r, h, 9, 2);
+    const p0 = g0.attributes.position, seedK = rr() * 100;
+    // Неровные края веток. Сдвиг зависит только от координат точки, поэтому щелей не появляется
+    const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233 + seedK) * 43758.5453; return v - Math.floor(v); };
+    for (let i = 0; i < p0.count; i++) {
+      const px = p0.getX(i), py = p0.getY(i), pz = p0.getZ(i);
+      if (py < h / 2 - 0.01) { const ang = Math.atan2(pz, px), j = 1 + (hash(Math.round(ang * 100), py) - 0.5) * 0.3; p0.setXYZ(i, px * j, py - hash(py, Math.round(ang * 100)) * 0.3, pz * j); }
+    }
+    const g = g0.toNonIndexed(); g0.dispose();
+    const p = g.attributes.position;
+    g.translate(0, y + h / 2, 0);
+    green.setHSL(0.37 + rr() * 0.05, 0.45, 0.075 + rr() * 0.035);
+    const tint = green.clone().multiplyScalar(0.7);
+    const n3 = p.count, ca = new Float32Array(n3 * 3);
+    for (let t = 0; t < n3; t += 3) {                  // цвет на целый треугольник
+      const top = ((p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3 - y) / h; // 0 низ яруса, 1 верх
+      const c = top > 0.42 + rr() * 0.25 ? snow : rr() < 0.5 ? green : tint;
+      for (let q = 0; q < 3; q++) ca.set([c.r, c.g, c.b], (t + q) * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+    parts.push(g);
+  }
+  // Склеиваем части в одну геометрию
+  let n = 0; for (const g of parts) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of parts) { pos.set(g.attributes.position.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeVertexNormals();
+  return out;
 }
 const tmp = new THREE.Object3D();
-function instanced(geo, material, y) {
-  const m = new THREE.InstancedMesh(geo, material, trees.length);
-  trees.forEach((t, i) => {
-    tmp.position.set(t.x, y * t.s, t.z); tmp.rotation.set(0, t.r, 0); tmp.scale.setScalar(t.s); tmp.updateMatrix();
+const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+for (let v = 0; v < 3; v++) {
+  const mine = trees.filter((t, i) => i % 3 === v);
+  const m = new THREE.InstancedMesh(pine(v), treeMat, mine.length);
+  mine.forEach((t, i) => {
+    tmp.position.set(t.x, t.y - 0.1, t.z); tmp.rotation.set(0, t.r, 0); tmp.scale.setScalar(t.s); tmp.updateMatrix();
     m.setMatrixAt(i, tmp.matrix);
   });
-  m.castShadow = true; m.frustumCulled = false; scene.add(m);
+  m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
 }
-instanced(new THREE.CylinderGeometry(0.22, 0.3, 1.6, 6), mat(0x4a3f3a), 0.8);
-[[2.3, 3.4, 2.9], [1.8, 3, 4.7], [1.2, 2.6, 6.4]].forEach(([r, h, y], i) =>
-  instanced(new THREE.ConeGeometry(r, h, 7), mat([0x2f5a50, 0x386859, 0x437663][i]), y));
 
 const poles = [];
 for (let i = 0; i < N; i += 14) for (const s of [-1, 1]) poles.push(pts[i].clone().addScaledVector(rights[i], s * (ROAD + 1)));
 for (const [h, y, c] of [[1.1, 0.55, 0xd9503f], [0.22, 0.8, 0xffffff]]) {
-  const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(c === 0xffffff ? 0.075 : 0.06, 0.07, h, 6), mat(c), poles.length);
+  const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(c === 0xffffff ? 0.075 : 0.06, 0.07, h, 6), mat(c, { roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => { tmp.position.set(p.x, y, p.z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); });
-  m.frustumCulled = false; scene.add(m);
+  m.castShadow = true; m.frustumCulled = false; scene.add(m);
 }
 
+// ================= Падающий снег =================
+// Снежинки живут в кубе вокруг камеры; движение считает видеокарта, процессор не тратится
+const FLAKE_BOX = 70;
+const flakes = (() => {
+  const n = Q.flakes, p = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) p[i] = Math.random() * FLAKE_BOX;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, box: { value: FLAKE_BOX }, scale: { value: innerHeight } },
+    vertexShader: `uniform float time, box, scale; uniform vec3 center; varying float fade;
+      void main() {
+        vec3 p = position + vec3(sin(time * 0.5 + position.y) * 1.5 + time * 1.2, -time * 2.2, cos(time * 0.4 + position.x) * 1.5);
+        p = mod(p - center + box * 0.5, box) + center - box * 0.5;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = scale * 0.045 / -mv.z;
+        fade = smoothstep(box * 0.5, box * 0.2, length(p - center));
+      }`,
+    fragmentShader: `varying float fade;
+      void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, (1.0 - d * 2.0) * 0.85 * fade); }`,
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+  return m;
+})();
+
 // ================= Машины =================
-const glass = mat(0x22313c), dark = mat(0x2a343b), roof = mat(0xf3efe6);
-const lamp = mat(0xfff4cf, { emissive: 0xfff0b0, emissiveIntensity: 0.6 });
+const glass = new THREE.MeshPhysicalMaterial({ color: 0x0b1118, metalness: 0.3, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6 });
+const dark = mat(0x15181b, { roughness: 0.55, metalness: 0.2 });
+const rubber = mat(0x141516, { roughness: 0.95 });
+const rim = mat(0x2a2d31, { roughness: 0.3, metalness: 0.85 });
+const chrome = mat(0xd8dde2, { roughness: 0.12, metalness: 1 });
+const plateMat = mat(0xc9cbc4, { roughness: 0.7 });
+const lamp = mat(0xffffff, { emissive: 0xf4f8ff, emissiveIntensity: 3.5 });
+
+// Силуэт сбоку: x вдоль машины (+ перёд), y высота. Снизу вырезаны колёсные арки.
+function sideShape(c, wz) {
+  const L = c.len, s = c.shape, r = c.wheel, R = r + 0.07, f = d => L / 2 - d, y0 = 0.2;
+  const p = [[L / 2 - 0.05, 0.3], [L / 2 + 0.02, 0.48], [L / 2 - 0.04, s.nose],
+    [f(s.ws * 0.55), s.nose + (s.belt - s.nose) * 0.75], [f(s.ws), s.belt],
+    [f(s.rw), s.belt + 0.02], [-L / 2 + 0.14, s.tail], [-L / 2, s.tail - 0.1], [-L / 2 - 0.02, 0.45], [-L / 2 + 0.06, 0.3]];
+  for (const xc of [-wz, wz]) {                       // днище и арки сзади наперёд
+    p.push([xc - R, y0], [xc - R, r]);
+    for (let a = Math.PI - 0.2; a > 0.15; a -= 0.25) p.push([xc + Math.cos(a) * R, r + Math.sin(a) * R]);
+    p.push([xc + R, r], [xc + R, y0]);
+  }
+  return new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)));
+}
+// Выдавливаем силуэт на ширину машины со скруглёнными краями
+function extrudeSide(shape, width, bevel, taperFrom = null, taperTo = 0, taper = 0) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel,
+    bevelSize: bevel, bevelSegments: 4, curveSegments: 12 });
+  g.translate(0, 0, -(width - 2 * bevel) / 2).rotateY(-Math.PI / 2);
+  if (taperFrom !== null) {                          // стёкла сужаются кверху, как у настоящей машины
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = clamp((p.getY(i) - taperFrom) / (taperTo - taperFrom), 0, 1);
+      p.setX(i, p.getX(i) * (1 - taper * t));
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 // Собирает машину вида c с цветом color. Используется и для своей, и для чужих машин.
 function makeCar(c, color) {
   const group = new THREE.Group(), body = new THREE.Group(), wheels = [], wheelPos = [];
   group.add(body);
-  const paint = mat(color), tail = mat(0x8c1f1a, { emissive: 0xff2a1a, emissiveIntensity: 0.2 });
-  const part = (w, h, d, x, y, z, m) => {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    o.position.set(x, y, z); o.castShadow = true; body.add(o);
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.4, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.55 });
+  const tail = mat(0x7a120e, { emissive: 0xff2414, emissiveIntensity: 0.9 });
+  const add = (geo, m, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; body.add(o); return o;
   };
-  const r = c.wheel, y0 = r + 0.08, hl = c.len / 2, top = y0 + c.h - 0.05;
-  part(c.w, c.h, c.len, 0, y0 + c.h / 2 - 0.05, 0, paint);
-  part(c.w - 0.25, 0.48, c.cab, 0, top + 0.24, -0.3, glass);
-  part(c.w - 0.33, 0.08, c.cab - 0.3, 0, top + 0.52, -0.3, roof);
-  part(c.w + 0.05, 0.16, c.len + 0.1, 0, y0, 0, dark);
-  part(c.w - 0.15, 0.07, 0.35, 0, top + 0.26, -hl + 0.05, dark);
-  for (const s of [-1, 1]) {
-    part(0.35, 0.16, 0.06, s * (c.w / 2 - 0.25), top - 0.19, hl + 0.01, lamp);
-    part(0.42, 0.14, 0.06, s * (c.w / 2 - 0.27), top - 0.17, -hl - 0.01, tail);
+  const box = (w, h, d, x, y, z, m, round = 0.015) => add(new RoundedBoxGeometry(w, h, d, 2, Math.min(round, w / 2, h / 2, d / 2)), m, x, y, z);
+  const L = c.len, hl = L / 2, s = c.shape, r = c.wheel, W = c.w, f = d => hl - d;
+  const wz = Math.min(1.45, hl - r - 0.45);
+  const E = 0.12, fz = hl + E, rz = -hl - E;          // скругление расширяет кузов на E: фары и фонари на его поверхности
+
+  add(extrudeSide(sideShape(c, wz), W, 0.12), paint);                    // кузов
+  // Стёкла: силуэт от лобового до заднего, чуть уже кузова
+  const g = [[f(s.ws) + 0.05, s.belt - 0.06], [f(s.roofF), s.roof], [f(s.roofR), s.roof], [f(s.rw) - 0.02, s.belt - 0.04]];
+  add(extrudeSide(new THREE.Shape(g.map(([x, y]) => new THREE.Vector2(x, y))), W - 0.14, 0.06, s.belt, s.roof, 0.2), glass);
+  box((W - 0.14) * 0.8, 0.06, s.roofR - s.roofF, 0, s.roof + 0.06, hl - (s.roofF + s.roofR) / 2, paint, 0.03); // крыша
+  for (const k of [-1, 1]) {
+    // фары, фонари во всю угловую часть, зеркала, выхлоп
+    box(0.46, 0.09, 0.14, k * (W / 2 - 0.32), s.nose - 0.02, fz - 0.07, lamp, 0.03).rotation.x = -0.35;
+    box(0.7, 0.13, 0.06, k * (W / 2 - 0.4), s.tail - 0.08, rz - 0.01, tail, 0.03);
+    box(0.06, 0.12, 0.35, k * (W / 2 + E - 0.02), s.tail - 0.08, rz + 0.17, tail, 0.03); // фонарь заходит на бок
+    box(0.1, 0.09, 0.2, k * (W / 2 + 0.03), s.belt + E + 0.08, f(s.ws) - 0.2, paint, 0.03);
+    const pipes = c.exhaust === 4 ? [-0.07, 0.07] : [0];
+    for (const dx of pipes) {
+      const pipe = add(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 14).rotateX(Math.PI / 2), chrome, k * (W / 2 - 0.38) + dx, 0.3, rz - 0.02);
+      pipe.castShadow = false;
+    }
   }
-  const tyre = new THREE.CylinderGeometry(r, r, 0.26, 12).rotateZ(Math.PI / 2);
-  const wx = c.w / 2 - 0.05, wz = Math.min(1.25, hl - r - 0.2);
+  box(0.5, 0.12, 0.03, 0, 0.58, rz - 0.02, plateMat, 0.01);                  // номер без надписей
+  box(W - 0.5, 0.12, 0.05, 0, 0.42, fz, dark, 0.02);                     // решётка внизу бампера
+  if (c.wing >= 1) {                                                              // большое антикрыло на стойках
+    for (const k of [-1, 1]) box(0.05, 0.3, 0.14, k * (W / 2 - 0.45), s.tail + E + 0.13, -hl + 0.35, dark, 0.01);
+    box(W - 0.05, 0.04, 0.32, 0, s.tail + E + 0.29, -hl + 0.33, dark, 0.02);
+    for (const k of [-1, 1]) box(0.03, 0.16, 0.36, k * (W / 2 - 0.04), s.tail + E + 0.27, -hl + 0.33, dark, 0.01);
+  } else if (c.wing > 0) box(W - 0.35, 0.04, 0.26, 0, s.tail + E + 0.03, -hl + 0.2, dark, 0.02); // утиный хвост
+  else box(W - 0.45, 0.03, 0.08, 0, s.tail + E + 0.01, -hl + 0.1, paint, 0.015);    // губа на багажнике
+
+  const tyre = new THREE.CylinderGeometry(r, r, 0.27, 24).rotateZ(Math.PI / 2);
+  const disc = new THREE.CylinderGeometry(r * 0.68, r * 0.68, 0.28, 18).rotateZ(Math.PI / 2);
+  const spoke = new THREE.BoxGeometry(0.29, r * 1.2, 0.05);
+  const wx = W / 2 - 0.1;
   for (const [x, z] of [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]) {
-    const w = new THREE.Mesh(tyre, dark); w.position.set(x, r, z); w.rotation.order = 'YXZ'; w.castShadow = true;
+    const w = new THREE.Mesh(tyre, rubber); w.position.set(x, r, z); w.rotation.order = 'YXZ'; w.castShadow = true;
+    w.add(new THREE.Mesh(disc, rim));
+    for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(spoke, chrome); sp.rotation.x = k * Math.PI * 2 / 5; sp.scale.set(1.01, 1, 1); w.add(sp); }
     group.add(w); wheels.push(w); wheelPos.push([x, z]);
   }
   scene.add(group);
-  return { group, body, wheels, wheelPos, tail, paint, r };
+  const m = { group, body, wheels, wheelPos, tail, paint, r };
+  const spec = c.model && { ...c.model, len: c.len };  // c может быть CAR, который потом поменяется
+  if (spec) loadModel(spec.url).then(src => { if (!m.dead) applyModel(m, spec, src, color); })
+    .catch(e => console.warn('Модель не загрузилась, остаётся процедурная:', spec.url, e));
+  return m;
 }
 function disposeCar(m) {
+  m.dead = true;
   m.group.removeFromParent();
-  m.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  m.group.traverse(o => {
+    if (o.geometry && !o.userData.shared) o.geometry.dispose();
+    if (o.userData.ownMat) o.material.dispose();
+  });
   m.paint.dispose(); m.tail.dispose();
+}
+
+// GLB-модели машин. Каждый файл грузится один раз, машины получают копии (геометрия и текстуры общие).
+const gltfLoader = new GLTFLoader(), modelCache = new Map();
+function loadModel(url) {
+  if (!modelCache.has(url)) modelCache.set(url, gltfLoader.loadAsync(url).then(g => g.scene));
+  return modelCache.get(url);
+}
+// Ставит модель вместо процедурного кузова: длина по c.len, колёса на земле, перёд к +z.
+// Колёса ищутся по именам узлов (wheel, tire, tyre, rim) и раскладываются по четырём углам;
+// если нашлись все четыре, они крутятся и поворачиваются. Иначе колёса модели стоят на месте.
+// Цвет игрока ставится на материалы с именем paint, body или carpaint.
+function applyModel(m, spec, src, color) {
+  const fit = src.clone(true), holder = new THREE.Group();
+  fit.rotation.y = THREE.MathUtils.degToRad(spec.rotY || 0);
+  holder.add(fit); holder.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(fit);
+  const size = box.getSize(new THREE.Vector3());
+  fit.scale.multiplyScalar(spec.len / Math.max(size.z, 1e-3));
+  holder.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(fit);
+  const ctr = box.getCenter(new THREE.Vector3());
+  fit.position.sub(new THREE.Vector3(ctr.x, box.min.y, ctr.z));
+  holder.updateMatrixWorld(true);
+  const H = box.max.y - box.min.y;
+
+  fit.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true; o.userData.shared = true;
+    if (/paint|body|carpaint/i.test(o.material?.name || '')) {
+      o.material = o.material.clone(); o.material.color.setHex(color); o.userData.ownMat = true;
+    }
+  });
+
+  // Колёса: верхние узлы с подходящим именем, низко над землёй, не руль в салоне
+  const found = [];
+  fit.traverse(o => {
+    if (o === fit || !/wheel|tire|tyre|rim/i.test(o.name) || /steer/i.test(o.name)) return;
+    for (let p = o.parent; p && p !== fit; p = p.parent) if (found.includes(p)) return;
+    found.push(o);
+  });
+  const quad = [[], [], [], []];                     // порядок как у процедурных: перёд-лево, перёд-право, зад-лево, зад-право
+  for (const o of found) {
+    const b = new THREE.Box3().setFromObject(o), p = b.getCenter(new THREE.Vector3());
+    if (b.isEmpty() || p.y > H * 0.4) continue;
+    quad[(p.z > 0 ? 0 : 2) + (p.x < 0 ? 0 : 1)].push(o);
+  }
+  const wheels = [], wheelPos = [];
+  let r = m.r;
+  if (quad.every(q => q.length)) {
+    quad.forEach(q => {
+      const b = new THREE.Box3(); q.forEach(o => b.expandByObject(o));
+      const p = b.getCenter(new THREE.Vector3()), pivot = new THREE.Group();
+      pivot.position.copy(p); pivot.rotation.order = 'YXZ';
+      holder.add(pivot); pivot.updateMatrixWorld(true);
+      q.forEach(o => pivot.attach(o));
+      wheels.push(pivot); wheelPos.push([p.x, p.z]);
+      r = (b.max.y - b.min.y) / 2;
+    });
+  }
+
+  m.body.children.forEach(o => { o.visible = false; });
+  m.wheels.forEach(w => w.removeFromParent());
+  m.body.add(fit);
+  wheels.forEach(w => m.group.add(w));
+  m.wheels = wheels; m.r = r;
+  if (wheels.length) m.wheelPos = wheelPos;
 }
 // Поставить машину: позиция, направление, угол колёс, скорость (для вращения колёс), тормоз
 function poseCar(m, x, z, h, steer, v, brake, dt) {
-  m.group.position.set(x, 0, z); m.group.rotation.y = h;
+  m.group.position.set(x, heightAt(x, z), z); m.group.rotation.y = h;
   m.wheels.forEach((w, i) => { w.rotation.x += v * dt / m.r; if (i < 2) w.rotation.y = -steer; });
   m.tail.emissiveIntensity = brake ? 1.6 : 0.2;
 }
@@ -175,6 +536,7 @@ const LAPS = 3;
 const SLOT_COLORS = [0xd9482f, 0x2f7fc1, 0xf2b84b, 0x8e5cc4];
 const race = { phase: 'solo', round: 0, goAt: 0, go: 0, laps: 0, fin: null, slot: 0 };
 
+const carLocked = () => race.phase === 'count' || (race.phase === 'race' && race.fin === null);
 // Своя машина. Выбор: кнопки в углу экрана или клавиша C
 let carIdx = 0, my = null, myColor = null;
 try { carIdx = clamp(Math.floor(+localStorage.getItem('car')) || 0, 0, CARS.length - 1); } catch {}
@@ -184,24 +546,41 @@ function rebuildMine() {
   if (my) disposeCar(my);
   my = makeCar(CAR, color); my.kind = carIdx; myColor = color;
 }
-const statMax = k => Math.max(...CARS.map(c => c[k]));
-const STATS = [['Скорость', 'topSpeed'], ['Разгон', 'engine'], ['Дорога', 'gripRoad'], ['Снег', 'gripSnow']];
+// Полоска: 40% у самой слабой машины, 100% у самой сильной, чтобы была видна разница
+const statW = (c, k) => { const v = CARS.map(x => x[k]), lo = Math.min(...v), hi = Math.max(...v); return hi > lo ? 40 + 60 * (c[k] - lo) / (hi - lo) : 100; };
+const STATS = [['Скорость', 'topSpeed'], ['Разгон', 'engine'], ['Тормоза', 'brake'], ['Дорога', 'gripRoad'], ['Снег', 'gripSnow']];
 function selectCar(i) {
-  if (race.phase === 'count' || race.phase === 'race') return; // во время заезда машину не меняем
+  if (carLocked()) return;                          // во время заезда машину не меняем
   carIdx = (i + CARS.length) % CARS.length;
+  delete CAR.model;                                 // необязательное поле: не тянуть от прошлой машины
   Object.assign(CAR, CARS[carIdx]);
   rebuildMine();
   try { localStorage.setItem('car', carIdx); } catch {}
-  $('carBtns').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === carIdx));
-  $('carStats').innerHTML = STATS.map(([t, k]) =>
-    `<div class="row"><span>${t}</span><div class="m"><i style="width:${CAR[k] / statMax(k) * 100}%;background:#8fc3e6"></i></div></div>`).join('');
+  document.querySelectorAll('.card').forEach((b, k) => b.classList.toggle('on', k === carIdx));
+  $('carName').textContent = CAR.name;
 }
+// Экран выбора машины: открыт при входе, потом по кнопке или клавише C
+const hex = c => '#' + c.toString(16).padStart(6, '0');
 CARS.forEach((c, i) => {
-  const b = document.createElement('button'); b.textContent = c.name;
-  b.onclick = () => { selectCar(i); b.blur(); };
-  $('carBtns').append(b);
+  const b = document.createElement('button'); b.className = 'card';
+  b.innerHTML = `<div class="sw" style="background:${hex(c.color)}"></div><b>${c.name}</b><small>${c.about}</small>` +
+    STATS.map(([t, k]) => `<div class="row"><span>${t}</span><div class="m"><i style="width:${statW(c, k)}%;background:#8fc3e6"></i></div></div>`).join('');
+  b.onclick = () => { if (carIdx === i) closePicker(); else selectCar(i); };
+  $('cards').append(b);
 });
+let picking = false;
+function openPicker() {
+  if (carLocked()) return;
+  picking = true; $('pick').style.display = '';
+}
+function closePicker() {
+  picking = false; $('pick').style.display = 'none';
+  document.activeElement && document.activeElement.blur();
+}
+$('go').onclick = closePicker;
+$('changeCar').onclick = () => { $('changeCar').blur(); openPicker(); };
 selectCar(carIdx);
+openPicker();
 
 // ================= Следы от колёс =================
 const MARKS = 4000;
@@ -227,17 +606,19 @@ function updateMarks() {
     const dx = x - p[0], dz = z - p[1], d = Math.hypot(dx, dz);
     if (d < 0.3) continue;
     if (d < 4) {
-      tmp.position.set((x + p[0]) / 2, 0.065, (z + p[1]) / 2);
+      tmp.position.set((x + p[0]) / 2, 0.065 + (S.off ? heightAt(x, z) : 0), (z + p[1]) / 2);
       tmp.rotation.set(0, Math.atan2(dx, dz), 0); tmp.scale.set(0.26, 1, d + 0.05); tmp.updateMatrix();
       marks.setMatrixAt(markI, tmp.matrix); marks.setColorAt(markI, S.off ? SNOW_MARK : ROAD_MARK);
+      // Отправляем в видеокарту только новый отрезок, а не все 4000
+      marks.instanceMatrix.addUpdateRange(markI * 16, 16); marks.instanceMatrix.needsUpdate = true;
+      marks.instanceColor.addUpdateRange(markI * 3, 3); marks.instanceColor.needsUpdate = true;
       markI = (markI + 1) % MARKS;
-      marks.instanceMatrix.needsUpdate = true; marks.instanceColor.needsUpdate = true;
     }
     lastMark[k] = [x, z];
   }
 }
 
-const S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0 };
+const S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0 };
 function placeAt(i, side = 0) {           // side: сдвиг вбок от центра дороги, м
   lastMark[0] = lastMark[1] = null;
   Object.assign(S, { x: pts[i].x + rights[i].x * side, z: pts[i].z + rights[i].z * side, h: Math.atan2(dirs[i].x, dirs[i].z), vx: 0, vz: 0, yaw: 0, vf: 0, vl: 0 });
@@ -250,10 +631,16 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;          // печатаем имя, а не едем
   keys[e.code] = true;
   if (e.code.startsWith('Arrow')) e.preventDefault();
+  if (picking) {                                    // экран выбора машины
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') selectCar(carIdx - 1);
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') selectCar(carIdx + 1);
+    if (e.code === 'Enter' || e.code === 'Space') closePicker();
+    return;
+  }
   if (e.code === 'KeyR') placeAt(nearest(S.x, S.z).i);
-  if (e.code === 'KeyC') selectCar(carIdx + 1);
+  if (e.code === 'KeyC') openPicker();
   if (e.code === 'Enter') hostStart();
-  if (e.code === 'KeyM') showSound(sound.toggle());
+  if (e.code === 'KeyM') { sound.toggle(); showSound(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -270,7 +657,7 @@ function readInput(dt) {
     input.s += clamp((R ? 1 : 0) - (L ? 1 : 0) - input.s, -4 * dt, 4 * dt);
     input.g = U ? 1 : 0; input.b = D ? 1 : 0;
   }
-  if (race.phase === 'count') { input.g = 0; input.b = 0; } // стоим на старте до отсчёта
+  if (race.phase === 'count' || picking) { input.g = 0; input.b = 0; } // стоим на старте до отсчёта
 }
 
 // ================= Физика =================
@@ -281,7 +668,7 @@ function buzz(ms, gap = 250) {
 }
 function step(dt) {
   const near = nearest(S.x, S.z);
-  S.off = near.dist > ROAD + 0.3; S.i = near.i;
+  S.off = !TEST.road && near.dist > ROAD + 0.3; S.i = near.i;
   const grip = S.off ? CAR.gripSnow : CAR.gripRoad;
 
   const fx = Math.sin(S.h), fz = Math.cos(S.h);      // вперёд
@@ -290,33 +677,46 @@ function step(dt) {
 
   // Газ, тормоз, задний ход
   const traction = S.off ? 0.55 : 1;
-  let a = input.g * CAR.engine * traction * Math.max(0, 1 - vf / CAR.topSpeed);
-  a -= vf * (S.off ? 0.25 : 0.03);
+  // Как в Blur: мощный старт и уверенный разгон почти до максимума, потом резко упирается в предел
+  let a = input.g * CAR.engine * 1.15 * traction * Math.max(0, 1 - Math.pow(Math.max(0, vf) / CAR.topSpeed, 3));
+  a -= vf * (S.off ? 0.25 : 0.02);
   if (Math.abs(vf) < 0.3 && !input.g && !input.b) a = -vf / dt;
   if (input.b > 0) {
-    if (vf > 0.5) a -= input.b * CAR.brake * (S.off ? 0.5 : 1);
+    if (vf > 0.5) a -= input.b * CAR.brake * 1.2 * (1 - 0.7 * S.drift) * (S.off ? 0.5 : 1);
     else if (!input.g && vf > -CAR.reverse) a -= input.b * 5;
   }
   vf += a * dt;
 
-  // Руль: на скорости колёса поворачиваются меньше
-  const maxSteer = CAR.maxSteer / (1 + Math.abs(vf) / 22);
-  S.steer = input.s * maxSteer;
-  let want = vf / CAR.wheelBase * Math.tan(S.steer);
-  const limit = CAR.slide * grip / Math.max(3, Math.abs(vf));
-  want = clamp(want, -limit, limit);
-  S.slip = Math.abs(vf) > 3 ? Math.atan2(Math.abs(vl), Math.abs(vf)) : 0;
-  if (S.slip > 0.45 && Math.sign(want) === Math.sign(vl) * -1 * Math.sign(vf)) want *= 0.35; // не даём закрутиться
-  S.yaw += (want - S.yaw) * Math.min(1, 9 * dt);
+  // Руль. Весь ход руля делится на то, что шины реально могут удержать: на скорости полный руль
+  // даёт поворот ровно на пределе сцепления, а не в разы больше. Поэтому руль не «щёлкает»
+  // от малого наклона, и машина поворачивает, а не уезжает прямо в занос.
+  const v = Math.abs(vf);
+  const slide = S.off ? 1 + (CAR.slide - 1) * 0.5 : 1.04; // на дороге чуть больше, чем держат шины: машина охотнее поворачивает
+  // Дрифт как в Blur: на скорости тормоз + руль в сторону вводят машину в управляемый занос.
+  // Хвост уходит, нос охотно поворачивает, скорость почти не теряется. Отпустил тормоз: сцепление возвращается.
+  const wantDrift = !S.off && input.b > 0.25 && v > 14 && Math.abs(input.s) > 0.25 && vf > 0;
+  S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
+  const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
+  const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer); // сколько дали бы колёса при полном повороте
+  const fullYaw = Math.min(geomYaw, maxYaw);
+  S.steer = input.s * Math.atan(fullYaw * CAR.wheelBase / Math.max(1, v)); // угол колёс для картинки
+  let want = input.s * fullYaw * Math.sign(vf || 1);
+  S.slip = v > 3 ? Math.atan2(Math.abs(vl), v) : 0;
+  // Не даём закрутиться: если руль ещё сильнее раскручивает занос, ослабляем его (в дрифте порог выше).
+  // Руль в противоположную сторону (контрруль) работает полностью, поэтому занос легко ловится.
+  if (Math.sign(want) === -Math.sign(vl) * Math.sign(vf)) want *= 1 - 0.8 * clamp((S.slip - (0.2 + 0.3 * S.drift)) / 0.25, 0, 1);
+  S.yaw += (want - S.yaw) * Math.min(1, 11 * dt);
   S.h -= S.yaw * dt;
 
   // Шины гасят боковое скольжение, но не бесконечно сильно
-  const sideGrip = grip * (1 - 0.15 * input.g);
-  vl -= clamp(vl * 8, -sideGrip, sideGrip) * dt;
+  const sideGrip = grip * (1 - 0.08 * input.g) * (1 - 0.3 * S.drift);
+  vl -= clamp(vl * 10, -sideGrip, sideGrip) * dt;
 
   S.vx = fx * vf + rx * vl; S.vz = fz * vf + rz * vl;
   S.x += S.vx * dt; S.z += S.vz * dt;
   S.vf = vf; S.vl = vl; S.accel = a;
+
+  hitCars();
 
   // Деревья
   for (const t of trees) {
@@ -422,6 +822,10 @@ const nameOf = p => p.name || 'Игрок ' + (p.slot + 1);
 const num = (v, d = 0) => Number.isFinite(v) ? v : d;
 
 function setPhase(phase) { race.phase = phase; rebuildMine(); }
+setInterval(() => {
+  $('changeCar').disabled = carLocked();
+  $('changeCar').textContent = carLocked() ? 'Сменить после финиша' : 'Сменить машину (C)';
+}, 250);
 
 // ---- хозяин
 function acceptPlayer(c) {
@@ -495,9 +899,10 @@ function gotRoom(m) {
 // ---- общее
 function startCountdown(goAt) {
   race.goAt = goAt; race.laps = 0; race.fin = null; running = false;
+  if (picking) closePicker();
   setPhase('count');
   const k = race.slot;                               // места на старте ёлочкой
-  placeAt((N - 6 - 6 * k) % N, k % 2 ? 2.6 : -2.6);
+  placeAt((N - 6 - 6 * k) % N, k % 2 ? 4 : -4);
 }
 function myState(now) {
   const r2 = v => Math.round(v * 100) / 100;
@@ -519,7 +924,7 @@ function gotState(id, m) {
   if (r.key !== key) { if (r.mesh) disposeCar(r.mesh); r.mesh = makeCar(CARS[car], SLOT_COLORS[slot]); r.key = key; }
   r.tag.textContent = nameOf(r); r.tag.style.borderColor = '#' + SLOT_COLORS[slot].toString(16).padStart(6, '0');
   if (Number.isFinite(m.at) && m.at > r.lastAt && [m.x, m.z, m.h].every(Number.isFinite)) {
-    r.lastAt = m.at;
+    r.lastAt = m.at; r.lastSeen = performance.now();
     // Сдвиг часов: берём самую быструю доставку, медленно отпуская вверх, если сеть стала медленнее
     const d = performance.now() - m.at;
     r.off = r.off === null ? d : Math.min(d, r.off + 2);
@@ -533,13 +938,56 @@ function dropRemote(id) {
   r.tag.remove(); remotes.delete(id);
 }
 const tagPos = new THREE.Vector3();
+// ---- столкновения между машинами
+// Каждый компьютер толкает только свою машину, а чужую считает по последним данным,
+// продолжая её движение до «сейчас». У соседа то же самое, поэтому толкаются обе.
+function predictRemotes(now) {
+  for (const r of remotes.values()) {
+    const b = r.buf.at(-1);
+    if (!b || now - r.lastSeen > 3000) { r.near = null; continue; }
+    const ahead = clamp(now - r.off - b.t, 0, 300) / 1000;
+    const vx = Math.sin(b.h) * b.v, vz = Math.cos(b.h) * b.v;
+    r.near = { x: b.x + vx * ahead, z: b.z + vz * ahead, h: b.h, vx, vz, half: CARS[r.car].len / 2 - 1 };
+  }
+}
+function hitCars() {
+  const R = 1.0;                                     // машина = два круга, спереди и сзади
+  const myHalf = CAR.len / 2 - 1;
+  for (const r of remotes.values()) {
+    const o = r.near; if (!o) continue;
+    if (Math.hypot(S.x - o.x, S.z - o.z) > 8) continue;
+    for (const a of [-myHalf, myHalf]) for (const b of [-o.half, o.half]) {
+      const ax = S.x + Math.sin(S.h) * a, az = S.z + Math.cos(S.h) * a;
+      const bx = o.x + Math.sin(o.h) * b, bz = o.z + Math.cos(o.h) * b;
+      const dx = ax - bx, dz = az - bz, d = Math.hypot(dx, dz);
+      if (d >= 2 * R || d === 0) continue;
+      const nx = dx / d, nz = dz / d;
+      const push = (2 * R - d) / 2;                 // половину расталкивания делаем мы, половину сосед
+      S.x += nx * push; S.z += nz * push;
+      const vn = (S.vx - o.vx) * nx + (S.vz - o.vz) * nz;
+      if (vn < 0) {
+        const k = 0.65 * vn;                          // равные массы, удар не очень упругий
+        S.vx -= k * nx; S.vz -= k * nz;
+        if (vn < -2 && simTime - lastHit > 0.15) { lastHit = simTime; sound.hit(-vn / 15); buzz(120); }
+      }
+    }
+  }
+}
+
 function drawRemotes(now, dt) {
   for (const r of remotes.values()) {
     if (!r.buf.length || !r.mesh) continue;
-    const rt = now - r.off - DELAY;                   // момент на часах отправителя, который рисуем
+    // Вдали рисуем с задержкой (плавнее), вблизи почти без неё, чтобы удары совпадали с картинкой
+    const last = r.buf.at(-1), dist = Math.hypot(last.x - S.x, last.z - S.z);
+    const rt = now - r.off - DELAY * clamp((dist - 8) / 12, 0, 1); // момент на часах отправителя
     let a = r.buf[0], b = a;
     for (let k = r.buf.length - 1; k >= 0; k--) if (r.buf[k].t <= rt) { a = r.buf[k]; b = r.buf[k + 1] || a; break; }
-    const u = b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, 1) : 0;
+    let maxU = 1;
+    if (a === b && a === r.buf.at(-1) && r.buf.length > 1) {
+      // Новые данные опоздали: продолжаем движение по последней скорости, но не дольше 250 мс
+      a = r.buf.at(-2); maxU = 1 + 250 / Math.max(1, b.t - a.t);
+    }
+    const u = b.t > a.t ? clamp((rt - a.t) / (b.t - a.t), 0, maxU) : 0;
     const x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u;
     const h = a.h + Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h)) * u;
     poseCar(r.mesh, x, z, h, a.s + (b.s - a.s) * u, a.v + (b.v - a.v) * u, b.b, dt);
@@ -597,19 +1045,44 @@ function roomUI() {
 }
 setInterval(roomUI, 250);
 
-const showSound = on => { $('snd').textContent = on ? 'Звук: вкл (M)' : 'Звук: выкл (M)'; };
-showSound(sound.on);
-$('snd').onclick = () => { showSound(sound.toggle()); $('snd').blur(); };
+// Браузер не даёт играть звук, пока по странице не кликнули или не нажали клавишу
+const showSound = () => {
+  const t = !sound.on ? 'Звук: выкл (M)' : sound.ready ? 'Звук: вкл (M)' : 'Нажми, чтобы включить звук';
+  if ($('snd').textContent !== t) $('snd').textContent = t;
+  $('snd').classList.toggle('wait', sound.on && !sound.ready);
+};
+const QNAMES = { low: 'низкая', mid: 'средняя', high: 'высокая' };
+$('gfx').textContent = 'Графика: ' + (QNAMES[QUALITY] || QNAMES.high);
+$('gfx').onclick = () => {
+  const order = ['high', 'mid', 'low'], next = order[(order.indexOf(QUALITY) + 1) % 3];
+  try { localStorage.setItem('quality', next); } catch {}
+  location.reload();                                 // качество задаётся при запуске
+};
+$('snd').onclick = () => { if (sound.on && !sound.ready) sound.unlock(); else sound.toggle(); $('snd').blur(); };
+setInterval(showSound, 300); showSound();
 let lastBeep = null;
+
+// Если компьютер не успевает (меньше ~45 кадров в секунду), уменьшаем чёткость картинки
+let slowTime = 0, pixelRatio = renderer.getPixelRatio();
+function adaptQuality(dt) {
+  if (document.hidden || dt <= 0) return;
+  slowTime = dt > 1 / 45 ? slowTime + dt : Math.max(0, slowTime - dt * 0.5);
+  if (slowTime > 2 && pixelRatio > 1) {
+    pixelRatio = Math.max(1, pixelRatio - 0.25); slowTime = 0;
+    renderer.setPixelRatio(pixelRatio); resize();
+  }
+}
 
 // ================= Главный цикл =================
 const STEP = 1 / 120;
-let last = performance.now(), acc = 0, camH = S.h, camPull = 0;
+let last = performance.now(), acc = 0, camH = S.h, camPull = 0, camY = 0;
 const look = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000, 0, 0.1); last = now; acc += dt;
+  adaptQuality(dt);
   readInput(dt);
+  predictRemotes(now);
   while (acc >= STEP) { step(STEP); acc -= STEP; simTime += STEP; }
 
   if (race.phase === 'count' && now >= race.goAt) { setPhase('race'); race.go = simTime; }
@@ -624,10 +1097,24 @@ function frame(now) {
   camH += Math.atan2(Math.sin(dir - camH), Math.cos(dir - camH)) * (1 - Math.exp(-5 * dt));
   // При разгоне камера отъезжает назад, при торможении подъезжает: так чувствуется ускорение
   camPull += (clamp(S.accel * 0.2, -1.6, 2) - camPull) * (1 - Math.exp(-3 * dt));
-  const back = 10 + Math.abs(S.vf) * 0.06 + camPull;
-  camera.position.set(S.x - Math.sin(camH) * back, 6.2 + camPull * 0.15, S.z - Math.cos(camH) * back);
-  look.set(S.x + Math.sin(camH) * 7, 0.6, S.z + Math.cos(camH) * 7); camera.lookAt(look);
-  sun.target.position.set(S.x, 0, S.z); sun.position.set(S.x - 60, 75, S.z + 35);
+  const back = 7.6 + Math.abs(S.vf) * 0.04 + camPull;
+  const gy = my.group.position.y;                  // высота земли под машиной
+  camY += (gy - camY) * (1 - Math.exp(-6 * dt));
+  camera.position.set(S.x - Math.sin(camH) * back, camY + 3.2 + camPull * 0.1, S.z - Math.cos(camH) * back);
+  look.set(S.x + Math.sin(camH) * 10, camY + 0.9, S.z + Math.cos(camH) * 10); camera.lookAt(look);
+  if (picking) {                                    // на экране выбора медленно облетаем машину
+    const a = S.h + 2.3 + now / 6000;
+    camera.position.set(S.x + Math.sin(a) * 9, 3.6, S.z + Math.cos(a) * 9);
+    look.set(S.x, -1.6, S.z); camera.lookAt(look);   // смотрим ниже машины, чтобы она была над карточками
+  }
+  if (TEST.cam) {                                   // для автотестов: камера под заданным углом к машине
+    const a = S.h + TEST.cam.a, d = TEST.cam.d;
+    camera.position.set(S.x + Math.sin(a) * d, my.group.position.y + TEST.cam.y, S.z + Math.cos(a) * d);
+    look.set(S.x, my.group.position.y + 0.7, S.z); camera.lookAt(look);
+  }
+  sun.target.position.set(S.x, camY, S.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
+  flakes.uniforms.time.value = now / 1000; flakes.uniforms.center.value.copy(camera.position);
+  flakes.uniforms.scale.value = innerHeight * renderer.getPixelRatio();
 
   $('kmh').textContent = Math.round(Math.abs(S.vf) * 3.6);
   $('lap').textContent = fmt(running ? simTime - lap : 0);
@@ -643,7 +1130,7 @@ function frame(now) {
   $('progFill').style.width = prog * 100 + '%'; $('progText').textContent = Math.floor(prog * 100) + '%';
   $('iS').style.left = 50 + Math.min(0, input.s) * 50 + '%'; $('iS').style.width = Math.abs(input.s) * 50 + '%';
   $('iG').style.width = input.g * 100 + '%'; $('iB').style.width = input.b * 100 + '%';
-  renderer.render(scene, camera);
+  if (composer) composer.render(); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.debug = { S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
+window.debug = { TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };

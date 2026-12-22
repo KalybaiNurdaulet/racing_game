@@ -61,7 +61,7 @@ const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
-let range = +store.get('range', 45);   // на сколько градусов крутить до упора
+let range = +store.get('range', 60);   // на сколько градусов крутить до упора
 const DEADZONE = 1.5;                  // градусы вокруг центра, которые не считаем
 $('range').value = range; $('rangeText').textContent = range;
 $('range').oninput = e => { range = +e.target.value; $('rangeText').textContent = range; store.set('range', range); };
@@ -88,7 +88,8 @@ $('center').onclick = () => { zero = raw; angle = 0; };
 
 function steer() {
   const a = Math.abs(angle) < DEADZONE ? 0 : angle - Math.sign(angle) * DEADZONE;
-  return clamp(a / (range - DEADZONE), -1, 1);
+  const x = clamp(a / (range - DEADZONE), -1, 1);
+  return x * (0.45 + 0.55 * Math.abs(x)); // у центра мягче, у упора как раньше; задержки не добавляет
 }
 
 // ---------- Педали ----------

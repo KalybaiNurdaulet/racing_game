@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export function createSound() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return { update() {}, hit() {}, beep() {}, toggle() { return false; }, get on() { return false; } };
+  if (!AC) return { update() {}, hit() {}, beep() {}, toggle() { return false; }, get on() { return false; }, get ready() { return true; }, unlock() {} };
   const ctx = new AC();
   let on = true;
   try { on = localStorage.getItem('sound') !== 'off'; } catch {}
@@ -49,6 +49,8 @@ export function createSound() {
 
   return {
     get on() { return on; },
+    get ready() { return ctx.state === 'running'; },
+    unlock,
     toggle() {
       on = !on; set(master.gain, on ? 0.6 : 0, 0.05);
       try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch {}

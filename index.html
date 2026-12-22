@@ -23,10 +23,10 @@
   #progText { min-width: 44px; text-align: right; font-weight: 600; }
   #cars { left: 24px; top: 76px; width: 230px; font-size: 14px; }
   #cars .row span { width: 70px; }
-  #carBtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
-  #carBtns button { font: inherit; padding: 4px 9px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
-  #carBtns button.on { background: #f2b84b; color: #14212b; font-weight: 600; }
-  #room { left: 24px; top: 296px; width: 230px; font-size: 14px; }
+  #carName { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #changeCar { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
+  #changeCar:disabled { opacity: .5; cursor: default; }
+  #room { left: 24px; top: 186px; width: 230px; font-size: 14px; }
   #room input { width: 100%; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; margin: 4px 0 8px; }
   #room button { font: inherit; width: 100%; padding: 6px; margin: 2px 0; border: 0; border-radius: 7px; background: #f2b84b; color: #14212b; font-weight: 600; cursor: pointer; }
   #roomMsg { color: #c9d6dd; margin: 4px 0; } #roomMsg:empty { display: none; }
@@ -35,7 +35,17 @@
   .tag { position: fixed; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; border-bottom: 3px solid; background: rgba(20, 33, 43, .72); color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; }
   #count { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 4px 18px rgba(20, 33, 43, .6); pointer-events: none; }
   #raceLap { font-size: 14px; }
-  #snd { position: fixed; right: 24px; bottom: 24px; font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
+  #opts { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 8px; }
+  #opts button { font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
+  #opts #snd.wait { background: #f2b84b; color: #14212b; font-weight: 600; }
+  #pick { position: fixed; left: 0; right: 0; bottom: 0; padding: 22px 24px 28px; background: linear-gradient(transparent, rgba(20, 33, 43, .85) 30%); color: #f3f8fa; text-align: center; z-index: 5; }
+  #pick h2 { font-size: 26px; margin-bottom: 4px; } #pick p { color: #c9d6dd; margin-bottom: 14px; font-size: 14px; }
+  #cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .card { width: 200px; padding: 12px 14px; border: 2px solid transparent; border-radius: 12px; background: rgba(255, 255, 255, .1); color: inherit; font: 14px system-ui, sans-serif; text-align: left; cursor: pointer; }
+  .card.on { border-color: #f2b84b; background: rgba(242, 184, 75, .18); }
+  .card b { display: block; font-size: 18px; } .card small { display: block; color: #c9d6dd; margin: 2px 0 8px; min-height: 2.6em; }
+  .card .sw { height: 8px; border-radius: 4px; margin-bottom: 8px; } .card .row span { width: 70px; }
+  #go { margin-top: 16px; font: 600 20px system-ui, sans-serif; padding: 12px 40px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; cursor: pointer; }
   #join { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 280px; background: #fff; border-radius: 14px; padding: 20px; }
   #join h2 { font-size: 20px; margin-bottom: 10px; } #join p { font-size: 14px; margin-top: 10px; color: #42545f; }
   #qr svg { display: block; width: 100%; height: auto; }
@@ -44,10 +54,10 @@
 <body>
 <div class="box" id="net">Телефон не подключён</div>
 <div class="box" id="prog"><div class="m"><i id="progFill"></i></div><span id="progText">0%</span></div>
-<div class="box" id="cars">Машина (C — сменить)<div id="carBtns"></div><div id="carStats"></div></div>
+<div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
 <div id="count"></div>
-<button id="snd">Звук: вкл (M)</button>
+<div id="opts"><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
 <div class="box" id="speed"><span id="kmh">0</span> <small>км/ч</small></div>
 <div class="box" id="inputs">
   <div class="row"><span>Руль</span><div class="m"><i id="iS" style="background:#f2b84b"></i></div></div>
@@ -63,6 +73,12 @@
   <button id="startBtn">Старт (Enter)</button>
   <button id="again">Подключиться снова</button>
 </div>
+<div id="pick" style="display:none">
+  <h2>Выбери машину</h2>
+  <p>Стрелки ← → или клик по карточке. Машину видно на трассе за этим окном.</p>
+  <div id="cards"></div>
+  <button id="go">Поехали (Enter)</button>
+</div>
 <div id="join">
   <h2>Подключи телефон</h2>
   <div id="qr"></div>
@@ -72,6 +88,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=16"></script>
 </body>
 </html>
