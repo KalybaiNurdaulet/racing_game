@@ -534,7 +534,7 @@ function poseCar(m, x, z, h, steer, v, brake, dt) {
 // Заезд по сети. phase: solo (один), lobby (в комнате, ждём старта), count (обратный отсчёт), race
 const LAPS = 3;
 const SLOT_COLORS = [0xd9482f, 0x2f7fc1, 0xf2b84b, 0x8e5cc4];
-const race = { phase: 'solo', round: 0, goAt: 0, go: 0, laps: 0, fin: null, slot: 0 };
+const race = { total: 1, phase: 'solo', round: 0, goAt: 0, go: 0, laps: 0, fin: null, slot: 0 };
 
 const finOf = p => p.k === curK ? race.fin : p.fin;
 const carLocked = () => race.phase === 'count' || (race.phase === 'race' && players.some(p => finOf(p) === null));
@@ -1173,6 +1173,7 @@ function roomUI() {
     row.querySelector('span').textContent = nameOf(p) + (p.me ? (players.length > 1 ? ` (${keyset(p.k).label})` : ' (ты)') : '');
     $('players').append(row);
   });
+  race.total = all.length;
   const allDone = race.phase === 'race' && all.every(p => p.fin !== null);
   const multi = players.length > 1;
   $('room').style.display = multi && !(race.phase === 'lobby' || allDone) ? 'none' : '';   // при игре вдвоём-втроём панель только до старта и после финиша
@@ -1307,6 +1308,43 @@ function frame(now) {
   $('iG').style.width = input.g * 100 + '%'; $('iB').style.width = input.b * 100 + '%';
   renderFrame();
 }
+// ================= Мини-карта =================
+// Трасса рисуется один раз в запасной холст, каждый кадр сверху рисуются машины. Север сверху: вперёд на старте = вверх.
+const miniEl = $('miniMap'), mini = miniEl.getContext('2d'), MS = miniEl.width, MPAD = 22;
+const miniBg = document.createElement('canvas'); miniBg.width = miniBg.height = MS;
+const mw = (x, z) => [MS / 2 - (x - MC.x) * MK, MS / 2 - (z - MC.z) * MK];   // мир -> карта (x зеркалим: направо у нас -x)
+const MC = { x: 0, z: 0 }; let MK = 1;
+{
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+  MC.x = (x0 + x1) / 2; MC.z = (z0 + z1) / 2; MK = (MS - 2 * MPAD) / Math.max(x1 - x0, z1 - z0);
+  const c = miniBg.getContext('2d'); c.lineJoin = c.lineCap = 'round';
+  const path = () => { c.beginPath(); pts.forEach((q, i) => { const [a, b] = mw(q.x, q.z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); };
+  path(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 16; c.stroke();
+  path(); c.strokeStyle = '#33414b'; c.lineWidth = 10; c.stroke();
+  const [sx, sy] = mw(pts[0].x, pts[0].z);                       // линия старта
+  c.fillStyle = '#fff'; c.fillRect(sx - 12, sy - 2, 24, 4);
+}
+function drawMini() {
+  mini.clearRect(0, 0, MS, MS); mini.drawImage(miniBg, 0, 0);
+  const dot = (x, z, h, color, big) => {
+    const [a, b] = mw(x, z), r = big ? 11 : 8;
+    mini.fillStyle = color; mini.strokeStyle = '#fff'; mini.lineWidth = big ? 4 : 3;
+    mini.beginPath(); mini.arc(a, b, r, 0, 7); mini.fill(); mini.stroke();
+    if (big) {                                         // стрелка направления у своей машины
+      const dx = -Math.sin(h), dy = -Math.cos(h);
+      mini.beginPath(); mini.moveTo(a + dx * (r + 12), b + dy * (r + 12));
+      mini.lineTo(a + dx * (r + 1) - dy * 7, b + dy * (r + 1) + dx * 7); mini.lineTo(a + dx * (r + 1) + dy * 7, b + dy * (r + 1) - dx * 7);
+      mini.closePath(); mini.fillStyle = '#fff'; mini.fill();
+    }
+  };
+  for (const r of remotes.values()) if (r.mesh) dot(r.mesh.group.position.x, r.mesh.group.position.z, 0, hex(SLOT_COLORS[r.slot]), false);
+  for (const p of players) dot(p.S.x, p.S.z, p.S.h, race.phase === 'solo' ? hex(p.CAR.color) : hex(SLOT_COLORS[p.k === curK ? race.slot : p.slot]), p.k === 0 || players.length > 1);
+  const inRace = (race.phase === 'count' || race.phase === 'race') && players.length === 1 && race.total > 1;
+  setTxt($('miniPlace'), inRace ? `Место ${players[0].place} из ${race.total}` : '');
+}
+setInterval(drawMini, 50);                              // 20 раз в секунду хватает
+
 requestAnimationFrame(frame);
 layoutHud();
 window.debug = { acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };

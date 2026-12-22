@@ -38,6 +38,10 @@
   #opts { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 8px; }
   #opts button { font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
   #opts #snd.wait { background: #f2b84b; color: #14212b; font-weight: 600; }
+  #mini { right: 24px; top: 134px; width: 196px; padding: 8px; z-index: 2; }
+  #mini canvas { display: block; width: 180px; height: 180px; }
+  #miniPlace { font-size: 18px; font-weight: 700; margin: 0 4px 4px; } #miniPlace:empty { display: none; }
+  body.multi #mini { right: auto; left: 50%; top: 10px; transform: translateX(-50%); z-index: 2; opacity: .92; }
   #locals { margin-top: 8px; display: flex; align-items: center; gap: 6px; }
   #locals span { flex: 1; }
   #locals button { width: 32px; margin: 0; padding: 4px 0; font: inherit; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
@@ -63,7 +67,7 @@
   .card b { display: block; font-size: 18px; } .card small { display: block; color: #c9d6dd; margin: 2px 0 8px; min-height: 2.6em; }
   .card .sw { height: 8px; border-radius: 4px; margin-bottom: 8px; } .card .row span { width: 70px; }
   #go { margin-top: 16px; font: 600 20px system-ui, sans-serif; padding: 12px 40px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; cursor: pointer; }
-  #join { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 280px; background: #fff; border-radius: 14px; padding: 20px; }
+  #join { position: fixed; right: 24px; bottom: 76px; width: 220px; background: #fff; border-radius: 14px; padding: 20px; }
   #join h2 { font-size: 20px; margin-bottom: 10px; } #join p { font-size: 14px; margin-top: 10px; color: #42545f; }
   #qr svg { display: block; width: 100%; height: auto; }
 </style>
@@ -74,6 +78,7 @@
 <div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button>
   <div id="locals"><span>Игроков за экраном</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
+<div class="box" id="mini"><div id="miniPlace"></div><canvas id="miniMap" width="360" height="360"></canvas></div>
 <div id="count"></div>
 <div id="opts"><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
 <div class="box" id="speed"><span id="kmh">0</span> <small>км/ч</small></div>
@@ -107,6 +112,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=25"></script>
+<script type="module" src="game.js?v=27"></script>
 </body>
 </html>
