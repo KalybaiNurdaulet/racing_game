@@ -594,7 +594,7 @@ scene.add(marks);
 let markI = 0;
 const lastMark = [null, null];
 function updateMarks() {
-  const sliding = Math.abs(S.vf) > 4 && (S.slip > 0.12 || (input.b > 0.7 && S.vf > 10));
+  const sliding = Math.abs(S.vf) > 4 && S.slip > 0.12;
   const onSnow = S.off && Math.abs(S.vf) > 1.5;      // по снегу след остаётся всегда
   if (!sliding && !onSnow) { lastMark[0] = lastMark[1] = null; return; }
   const c = Math.cos(S.h), s = Math.sin(S.h);
@@ -695,7 +695,7 @@ function step(dt) {
   const slide = S.off ? 1 + (CAR.slide - 1) * 0.5 : 1.0; // на дороге чуть больше, чем держат шины: машина охотнее поворачивает
   // Дрифт как в Blur: на скорости тормоз + руль в сторону вводят машину в управляемый занос.
   // Хвост уходит, нос охотно поворачивает, скорость почти не теряется. Отпустил тормоз: сцепление возвращается.
-  const wantDrift = !S.off && input.b > 0.25 && v > 14 && Math.abs(input.s) > 0.25 && vf > 0;
+  const wantDrift = false;  // дрифт от тормоза отключён: тормоз только гасит скорость (включить: input.b > 0.25 && ...)
   S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
   const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
   const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer); // сколько дали бы колёса при полном повороте
