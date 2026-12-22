@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Зимние гонки</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { overflow: hidden; background: #cfdde6; color: #14212b; font: 16px/1.4 system-ui, sans-serif; }
+  canvas { display: block; }
+  .box { position: fixed; background: rgba(20, 33, 43, .72); color: #f3f8fa; border-radius: 10px; padding: 10px 16px; font-variant-numeric: tabular-nums; }
+  #speed { left: 50%; bottom: 24px; transform: translateX(-50%); font-size: 40px; font-weight: 700; min-width: 170px; text-align: center; line-height: 1.1; }
+  #speed small { font-size: 16px; font-weight: 400; }
+  #time { right: 24px; top: 24px; text-align: right; }
+  #lap { font-size: 26px; font-weight: 600; }
+  #net { left: 24px; top: 24px; }
+  #inputs { left: 24px; bottom: 24px; width: 190px; font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; } .row span { width: 56px; }
+  .m { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .2); position: relative; overflow: hidden; }
+  .m i { position: absolute; top: 0; bottom: 0; left: 0; }
+  #join { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 280px; background: #fff; border-radius: 14px; padding: 20px; }
+  #join h2 { font-size: 20px; margin-bottom: 10px; } #join p { font-size: 14px; margin-top: 10px; color: #42545f; }
+  #qr svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="box" id="net">Телефон не подключён</div>
+<div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div></div>
+<div class="box" id="speed"><span id="kmh">0</span> <small>км/ч</small></div>
+<div class="box" id="inputs">
+  <div class="row"><span>Руль</span><div class="m"><i id="iS" style="background:#f2b84b"></i></div></div>
+  <div class="row"><span>Газ</span><div class="m"><i id="iG" style="background:#46b982"></i></div></div>
+  <div class="row"><span>Тормоз</span><div class="m"><i id="iB" style="background:#e2574c"></i></div></div>
+</div>
+<div id="join">
+  <h2>Подключи телефон</h2>
+  <div id="qr"></div>
+  <p id="joinText">Готовлю код…</p>
+  <p>Клавиатура: стрелки или WASD. R возвращает на трассу.</p>
+</div>
+<script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
+<script src="peerjs.min.js"></script>
+<script src="qrcode.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

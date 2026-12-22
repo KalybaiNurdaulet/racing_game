@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Руль</title>
+<style>
+  * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #14212b; color: #eaf2f6; font: 16px/1.4 system-ui, sans-serif; overscroll-behavior: none; }
+  #pads { position: fixed; inset: 0; display: flex; touch-action: none; }
+  .pad { flex: 1; position: relative; touch-action: none; }
+  .bar { position: absolute; top: 14%; bottom: 14%; width: 84px; border-radius: 14px; background: #22343f; overflow: hidden; pointer-events: none; }
+  #brake .bar { left: max(28px, env(safe-area-inset-left)); }
+  #gas .bar { right: max(28px, env(safe-area-inset-right)); }
+  .fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); }
+  #brake .fill { background: #e2574c; } #gas .fill { background: #46b982; }
+  .name { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-weight: 600; }
+  #mid { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(44vw, 380px); text-align: center; pointer-events: none; }
+  #angle { font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #track { height: 10px; border-radius: 5px; background: #22343f; position: relative; margin: 6px 0 12px; }
+  #dot { position: absolute; top: -5px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #f2b84b; }
+  #status { min-height: 46px; color: #b9cad3; }
+  #mid button, #mid label { pointer-events: auto; touch-action: manipulation; }
+  button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; }
+  #mid label { display: block; margin-top: 12px; color: #b9cad3; font-size: 14px; }
+  #mid input { width: 100%; height: 32px; touch-action: none; }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #14212b; }
+  #start h1 { font-size: 26px; } #start p { max-width: 460px; color: #b9cad3; }
+  #start button { font-size: 20px; min-height: 60px; padding: 0 36px; }
+</style>
+</head>
+<body>
+<div id="pads">
+  <div class="pad" id="brake"><div class="bar"><div class="fill"></div><div class="name">Тормоз</div></div></div>
+  <div class="pad" id="gas"><div class="bar"><div class="fill"></div><div class="name">Газ</div></div></div>
+</div>
+<div id="mid">
+  <div id="angle">0°</div>
+  <div id="track"><div id="dot"></div></div>
+  <div id="status">Подключаюсь…</div>
+  <button id="center">Руль прямо</button>
+  <label>Полный поворот при <span id="rangeText"></span>°
+    <input id="range" type="range" min="25" max="90" step="5">
+  </label>
+</div>
+<div id="start">
+  <h1>Телефон станет рулём</h1>
+  <p>Держи телефон горизонтально, экраном к себе. Правый палец веди вверх, чтобы дать газ, левый, чтобы тормозить.</p>
+  <button id="go">Начать</button>
+</div>
+
+<script src="peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const gameId = location.hash.slice(1);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wrap = a => ((a + 540) % 360 + 360) % 360 - 180;
+
+// ---------- Настройки ----------
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let range = +store.get('range', 45);   // на сколько градусов крутить до упора
+const DEADZONE = 1.5;                  // градусы вокруг центра, которые не считаем
+$('range').value = range; $('rangeText').textContent = range;
+$('range').oninput = e => { range = +e.target.value; $('rangeText').textContent = range; store.set('range', range); };
+
+// ---------- Руль ----------
+// Угол считаем по направлению «вверх» относительно телефона, поэтому он не уплывает.
+let raw = 0, zero = 0, angle = 0, flat = false, sensorSeen = false, side = null;
+addEventListener('deviceorientation', e => {
+  if (e.beta == null || e.gamma == null) return;
+  sensorSeen = true;
+  const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+  const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
+  const len = Math.hypot(ux, uy);
+  flat = len < 0.3;                    // телефон лежит почти плоско
+  if (flat) return;                    // оставляем последний угол
+  const a = Math.atan2(uy, ux) * 180 / Math.PI;
+  if (side === null) side = Math.abs(a) < 90 ? 0 : 180; // какой стороной телефон повёрнут
+  raw = wrap(a - side);
+  const target = wrap(raw - zero);
+  angle += wrap(target - angle) * 0.7; // лёгкое сглаживание
+  angle = wrap(angle);
+});
+$('center').onclick = () => { zero = raw; angle = 0; };
+
+function steer() {
+  const a = Math.abs(angle) < DEADZONE ? 0 : angle - Math.sign(angle) * DEADZONE;
+  return clamp(a / (range - DEADZONE), -1, 1);
+}
+
+// ---------- Педали ----------
+const pedals = { gas: 0, brake: 0 };
+for (const name of ['gas', 'brake']) {
+  const el = $(name), fill = el.querySelector('.fill');
+  let id = null, base = 0;
+  const set = v => { pedals[name] = v; fill.style.transform = `scaleY(${v})`; send(); };
+  el.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    id = e.pointerId; base = e.clientY; el.setPointerCapture(id); set(0);
+  });
+  el.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    const travel = innerHeight * 0.38;
+    base = clamp(base, e.clientY, e.clientY + travel); // точка отсчёта идёт за пальцем
+    set((base - e.clientY) / travel);
+  });
+  const up = e => { if (e.pointerId === id) { id = null; set(0); } };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Связь с игрой ----------
+let peer, conn, seq = 0, retry;
+const status = t => { $('status').textContent = t; };
+let link = 'Подключаюсь…';
+
+function connect() {
+  clearTimeout(retry);
+  if (peer) peer.destroy();
+  const mine = peer = new Peer(window.PEER_OPTIONS || {});
+  const again = text => {
+    if (mine !== peer) return;
+    link = text; conn = null; clearTimeout(retry); retry = setTimeout(connect, 2000);
+  };
+  retry = setTimeout(() => again('Не получается подключиться, пробую ещё раз…'), 12000);
+  mine.on('open', () => {
+    const c = mine.connect(gameId, { serialization: 'json', reliable: false });
+    c.on('open', () => { clearTimeout(retry); conn = c; link = 'Подключено'; });
+    c.on('data', m => {
+      if (m.t === 'ping') c.send({ t: 'pong', at: m.at });
+      if (m.t === 'buzz' && navigator.vibrate) navigator.vibrate(m.ms);
+      if (m.t === 'bye') { clearTimeout(retry); mine.destroy(); conn = null; link = 'Подключился другой телефон'; }
+    });
+    c.on('close', () => { if (link !== 'Подключился другой телефон') again('Связь потеряна, подключаюсь снова…'); });
+  });
+  mine.on('error', e => again(e.type === 'peer-unavailable'
+    ? 'Игра не найдена. Обнови игру на компьютере и отсканируй новый код.'
+    : 'Нет связи, пробую ещё раз…'));
+}
+
+function send() {
+  if (conn && conn.open) conn.send({ t: 'in', n: ++seq, s: +steer().toFixed(3), g: +pedals.gas.toFixed(3), b: +pedals.brake.toFixed(3) });
+}
+setInterval(send, 16);
+
+function draw() {
+  $('angle').textContent = Math.round(angle) + '°';
+  $('dot').style.left = 50 + steer() * 50 + '%';
+  status(!sensorSeen ? 'Датчик наклона не отвечает. Открой страницу в Chrome или Safari по адресу с https.'
+    : flat ? 'Подними телефон: он лежит слишком плоско.' : link);
+  requestAnimationFrame(draw);
+}
+
+// ---------- Старт ----------
+async function keepAwake() { try { await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('start').style.display === 'none') keepAwake(); });
+$('go').onclick = async () => {
+  try { // iPhone спрашивает разрешение на датчики
+    if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission();
+  } catch {}
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
+  try { // фиксируем экран, чтобы он не переворачивался при повороте руля
+    const t = screen.orientation.type;
+    await screen.orientation.lock(t.startsWith('landscape') ? t : 'landscape-primary');
+  } catch {}
+  side = null; keepAwake();
+  $('start').style.display = 'none';
+  if (gameId) connect(); else link = 'Открой эту страницу через QR-код из игры.';
+  draw();
+};
+</script>
+</body>
+</html>
