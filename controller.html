@@ -4,13 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14212b">
 <title>Руль</title>
 <style>
   * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
-  html, body { height: 100%; overflow: hidden; background: #14212b; color: #eaf2f6; font: 16px/1.4 system-ui, sans-serif; overscroll-behavior: none; }
-  #pads { position: fixed; inset: 0; display: flex; touch-action: none; }
+  html, body { height: 100%; overflow: hidden; background: #14212b; color: #eaf2f6; font: 16px/1.4 system-ui, sans-serif; overscroll-behavior: none; touch-action: none; -webkit-text-size-adjust: 100%; }
+  /* Весь интерфейс лежит в #app. Он всегда «горизонтальный» относительно телефона: JS крутит его так, чтобы картинка не переворачивалась, когда iPhone сам меняет ориентацию при наклоне руля. */
+  #app { position: fixed; overflow: hidden; background: #14212b; transform-origin: 50% 50%; }
+  #pads { position: absolute; inset: 0; display: flex; touch-action: none; }
   .pad { flex: 1; position: relative; touch-action: none; }
   .bar { position: absolute; top: 14%; bottom: 14%; width: 84px; border-radius: 14px; background: #22343f; overflow: hidden; pointer-events: none; }
   #brake .bar { left: max(28px, env(safe-area-inset-left)); }
@@ -18,42 +21,44 @@
   .fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); }
   #brake .fill { background: #e2574c; } #gas .fill { background: #46b982; }
   .name { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-weight: 600; }
-  #mid { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(44vw, 380px); text-align: center; pointer-events: none; }
-  #angle { font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(44%, 380px); text-align: center; pointer-events: none; }
+  #angle { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
   #track { height: 10px; border-radius: 5px; background: #22343f; position: relative; margin: 6px 0 12px; }
   #dot { position: absolute; top: -5px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #f2b84b; }
-  #status { min-height: 46px; color: #b9cad3; }
+  #status { min-height: 40px; font-size: 15px; color: #b9cad3; }
   #mid button, #mid label { pointer-events: auto; touch-action: manipulation; }
   button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; }
   #mid label { display: block; margin-top: 12px; color: #b9cad3; font-size: 14px; }
   #mid input { width: 100%; height: 32px; touch-action: none; }
-  #rotate { display: none; position: fixed; left: 12px; right: 12px; top: max(10px, env(safe-area-inset-top)); padding: 8px 12px; border-radius: 10px; background: rgba(242, 184, 75, .95); color: #14212b; font-size: 14px; text-align: center; pointer-events: none; z-index: 3; }
-  @media (orientation: portrait) { #rotate.on { display: block; } }
-  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #14212b; }
+  #row { display: flex; gap: 8px; justify-content: center; }
+  #row button { min-height: 44px; padding: 0 14px; }
+  #flip { background: #2d4350; color: #eaf2f6; }
+  #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #14212b; }
   #start h1 { font-size: 26px; } #start p { max-width: 460px; color: #b9cad3; }
   #start button { font-size: 20px; min-height: 60px; padding: 0 36px; }
 </style>
 </head>
 <body>
+<div id="app">
 <div id="pads">
   <div class="pad" id="brake"><div class="bar"><div class="fill"></div><div class="name">Тормоз</div></div></div>
   <div class="pad" id="gas"><div class="bar"><div class="fill"></div><div class="name">Газ</div></div></div>
 </div>
-<div id="rotate">Экран не повернулся? Отключи блокировку поворота (на iPhone: Пункт управления). Руль работает и так, но с горизонтальным экраном удобнее.</div>
 <div id="mid">
   <div id="angle">0°</div>
   <div id="track"><div id="dot"></div></div>
   <div id="status">Подключаюсь…</div>
-  <button id="center">Руль прямо</button>
+  <div id="row"><button id="center">Руль прямо</button><button id="flip">Перевернуть экран</button></div>
   <label>Полный поворот при <span id="rangeText"></span>°
     <input id="range" type="range" min="25" max="90" step="5">
   </label>
 </div>
 <div id="start">
   <h1>Телефон станет рулём</h1>
-  <p>Держи телефон горизонтально, экраном к себе. Правая половина экрана — газ, левая — тормоз. Чем выше палец на полосе, тем сильнее.</p>
+  <p>Держи телефон горизонтально, экраном к себе. Экран сам не будет переворачиваться, блокировку поворота включать не нужно. Правая половина экрана — газ, левая — тормоз. Чем выше палец на полосе, тем сильнее.</p>
   <p id="iosHint" style="display:none">iPhone: нажми «Начать» и разреши доступ к датчикам движения. Если вопрос не появился, открой в Safari «Настройки → Safari → Движение и ориентация» и включи.</p>
   <button id="go">Начать</button>
+</div>
 </div>
 
 <script src="peerjs.min.js"></script>
@@ -86,6 +91,7 @@ addEventListener('deviceorientation', e => {
   if (flat) return;                    // оставляем последний угол
   const a = Math.atan2(uy, ux) * 180 / Math.PI;
   if (side === null) side = Math.abs(a) < 90 ? 0 : 180; // какой стороной телефон повёрнут
+  if (T === null && started) T = innerWidth > innerHeight ? osAngle() : (side === 0 ? 90 : 270);   // верх картинки в системе координат телефона
   raw = wrap(a - side);
   const target = wrap(raw - zero);
   angle += wrap(target - angle) * 0.7; // лёгкое сглаживание
@@ -99,6 +105,33 @@ function steer() {
   return x * (0.4 + 0.6 * Math.abs(x)); // у центра мягче, у упора как раньше; задержки не добавляет
 }
 
+// ---------- Раскладка ----------
+// T: куда смотрит верх картинки относительно телефона (градусы по часовой, 0 = обычный «портретный» верх).
+// Система при повороте меняет угол экрана (osAngle), мы вращаем #app на T - osAngle, и картинка остаётся на месте.
+let T = null, started = false, rot = 0, CW = 0, CH = 0;
+const osAngle = () => {
+  const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
+  return ((a % 360) + 360) % 360;
+};
+function layout() {
+  const W = innerWidth, H = innerHeight;
+  rot = T === null ? (W > H ? 0 : 90) : (((T - osAngle()) % 360) + 360) % 360;
+  const sw = rot % 180 !== 0;
+  CW = sw ? H : W; CH = sw ? W : H;
+  const st = $('app').style;
+  st.width = CW + 'px'; st.height = CH + 'px'; st.left = (W - CW) / 2 + 'px'; st.top = (H - CH) / 2 + 'px'; st.transform = `rotate(${rot}deg)`;
+}
+// Точка касания в координатах #app (с учётом поворота)
+function local(e) {
+  const r = $('app').getBoundingClientRect(), a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  return { x: dx * c + dy * s + CW / 2, y: -dx * s + dy * c + CH / 2 };
+}
+$('flip').onclick = () => { T = ((T === null ? (innerWidth > innerHeight ? osAngle() : 90) : T) + 180) % 360; };
+layout(); addEventListener('resize', layout); addEventListener('orientationchange', layout);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', layout);
+(function loop() { layout(); requestAnimationFrame(loop); })();
+
 // ---------- Педали ----------
 const pedals = { gas: 0, brake: 0 };
 for (const name of ['gas', 'brake']) {
@@ -106,13 +139,12 @@ for (const name of ['gas', 'brake']) {
   let id = null;
   const set = v => { pedals[name] = v; fill.style.transform = `scaleY(${v})`; send(); };
   // Сила зависит от высоты пальца на полосе: низ = 0, верх = 1. Можно сразу нажать на нужный уровень.
-  const bar = el.querySelector('.bar');
-  const level = y => { const r = bar.getBoundingClientRect(); return clamp((r.bottom - y) / r.height, 0, 1); };
+  const level = e => clamp((CH * 0.86 - local(e).y) / (CH * 0.72), 0, 1);   // полоса: от 14% до 86% высоты
   el.addEventListener('pointerdown', e => {
     if (id !== null) return;
-    id = e.pointerId; el.setPointerCapture(id); set(level(e.clientY));
+    id = e.pointerId; el.setPointerCapture(id); set(level(e));
   });
-  el.addEventListener('pointermove', e => { if (e.pointerId === id) set(level(e.clientY)); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) set(level(e)); });
   const up = e => { if (e.pointerId === id) { id = null; set(0); } };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
@@ -163,7 +195,6 @@ setInterval(send, 16);
 function draw() {
   $('angle').textContent = Math.round(angle) + '°';
   $('dot').style.left = 50 + steer() * 50 + '%';
-  $('rotate').classList.toggle('on', innerHeight > innerWidth);
   status(sensorDenied && !sensorSeen ? 'Доступ к датчикам запрещён. Закрой вкладку, открой ссылку снова и нажми «Разрешить» (или включи «Движение и ориентация» в Настройки → Safari).'
     : !sensorSeen ? 'Датчик наклона не отвечает. Открой страницу в Chrome или Safari по адресу с https.'
     : flat ? 'Подними телефон: он лежит слишком плоско.' : link);
@@ -183,7 +214,7 @@ $('go').onclick = async () => {
     const t = screen.orientation.type;
     await screen.orientation.lock(t.startsWith('landscape') ? t : 'landscape-primary');
   } catch {}
-  side = null; keepAwake();
+  side = null; T = null; started = true; keepAwake();
   $('start').style.display = 'none';
   if (gameId) connect(); else link = 'Открой эту страницу через QR-код из игры.';
   if (denied) sensorDenied = true;
