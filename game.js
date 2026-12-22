@@ -803,7 +803,7 @@ function step(dt) {
   const wantDrift = false;  // дрифт от тормоза отключён: тормоз только гасит скорость (включить: input.b > 0.25 && ...)
   S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
   const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
-  const lowBoost = 1 + 0.5 * (1 - clamp(v / 28, 0, 1)) ** 1.5;           // на малой скорости руль «острее»: машина разворачивается охотнее
+  const lowBoost = 1 + 0.5 * (1 - clamp(v / 28, 0, 1)) ** 1.5 * (1 - 0.9 * input.g); // с газом на старте «острый» руль выключен: зад не заносит, машина идёт по передним колёсам           // на малой скорости руль «острее»: машина разворачивается охотнее
   const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer) * lowBoost; // сколько дали бы колёса при полном повороте
   // На скорости полный руль мягче (до -8% на 180 км/ч): вход в поворот не бросает машину в занос
   const fullYaw = Math.min(geomYaw, maxYaw) * (1 - 0.08 * clamp((v - 12) / 38, 0, 1));
@@ -817,8 +817,9 @@ function step(dt) {
   S.h -= S.yaw * dt;
 
   // Шины гасят боковое скольжение, но не бесконечно сильно
-  const sideGrip = grip * (1 - 0.08 * input.g) * (1 - 0.3 * S.drift);
-  vl -= clamp(vl * 10, -sideGrip, sideGrip) * dt;
+  const launchHold = 1 + 1.2 * input.g * (1 - clamp(v / 30, 0, 1)); // на разгоне с места шины крепко держат зад
+  const sideGrip = grip * (1 - 0.08 * input.g) * (1 - 0.3 * S.drift) * launchHold;
+  vl -= clamp(vl * 10 * launchHold, -sideGrip, sideGrip) * dt;
 
   S.vx = fx * vf + rx * vl; S.vz = fz * vf + rz * vl;
   S.x += S.vx * dt; S.z += S.vz * dt;
