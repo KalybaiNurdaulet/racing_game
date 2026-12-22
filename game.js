@@ -71,11 +71,14 @@ const CARS = [
     shape: { nose: 0.55, belt: 0.8, tail: 0.95, roof: 1.2, ws: 1.5, roofF: 2.1, roofR: 3.0, rw: 3.6 },
     engine: 12.2, brake: 18.5, topSpeed: 56, reverse: 8, maxSteer: 0.56, gripRoad: 21.6, gripSnow: 6.6, slide: 1.25 },
   // Лучшая во всём: самая быстрая, лучший разгон и тормоза, цепкая и на дороге, и на снегу.
-  { name: 'Mercedes-Benz E50 AMG (W210)', redline: 8500, about: 'Лучшая во всём: разгон, скорость, тормоза, повороты, снег', color: 0x8d949c,
-    model: { url: 'models/mercedes-e50.glb', rotY: 0 },
+  { name: 'Mercedes-Benz E50 AMG (W210)', 
+    redline: 8500, 
+    about: 'Лучшая во всём: разгон, скорость, тормоза, повороты, снег', 
+    color: 0xc9ced4,
+    model: { url: 'models/mercedes-e50.glb', rotY: 0, paint: 'MI_1241010001', fixed: true },
     w: 1.8, len: 4.8, wheel: 0.34, wing: 0, exhaust: 4,
     shape: { nose: 0.7, belt: 0.97, tail: 0.98, roof: 1.43, ws: 1.5, roofF: 2.2, roofR: 3.3, rw: 4.0 },
-    engine: 13.5, brake: 19.5, topSpeed: 60, reverse: 9, maxSteer: 0.6, gripRoad: 23.2, gripSnow: 11.5, slide: 1.15 },
+    engine: 16.5, brake: 30, topSpeed: 90, reverse: 9, maxSteer: 0.75, gripRoad: 60.2, gripSnow: 60.5, slide: 1.80 },
 ];
 let CAR = { ...CARS[0], wheelBase: 2.5 }; // текущая машина (при нескольких игроках подменяется на машину того, кого сейчас считаем)
 const ROAD = 9;     // половина ширины дороги, м
@@ -879,7 +882,7 @@ function makeCar(c, color) {
   }
   scene.add(group);
   const m = { group, body, wheels, wheelPos, tail, paint, r };
-  const spec = c.model && { ...c.model, len: c.len };  // c может быть CAR, который потом поменяется
+  const spec = c.model && { ...c.model, len: c.len, carColor: c.color };  // c может быть CAR, который потом поменяется
   if (spec) loadModel(spec.url).then(src => { if (!m.dead) applyModel(m, spec, src, color); })
     .catch(e => console.warn('Модель не загрузилась, остаётся процедурная:', spec.url, e));
   return m;
@@ -921,8 +924,10 @@ function applyModel(m, spec, src, color) {
   fit.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true; o.userData.shared = true;
-    if (/paint|body|carpaint/i.test(o.material?.name || '')) {
-      o.material = o.material.clone(); o.material.color.setHex(color); o.userData.ownMat = true;
+    const mn = o.material?.name || '';
+    if (/paint|body|carpaint/i.test(mn) || (spec.paint && mn.includes(spec.paint))) {   // model.paint: имя материала кузова; model.fixed: цвет не меняется по игроку
+      o.material = o.material.clone(); o.material.color.setHex(spec.fixed ? spec.carColor : color); o.userData.ownMat = true;
+      if (spec.fixed) { o.material.metalness = 0.85; o.material.roughness = 0.28; }
     }
   });
 
