@@ -669,7 +669,8 @@ function buzz(ms, gap = 250) {
 function step(dt) {
   const near = nearest(S.x, S.z);
   S.off = !TEST.road && near.dist > ROAD + 0.3; S.i = near.i;
-  const grip = S.off ? CAR.gripSnow : CAR.gripRoad;
+  // Прижимная сила: на скорости шины держат больше (до +60% на 180 км/ч), иначе быстрые машины еле поворачивают
+  const grip = (S.off ? CAR.gripSnow : CAR.gripRoad) * (1 + (S.off ? 0.25 : 0.6) * clamp((Math.hypot(S.vx, S.vz) - 15) / 35, 0, 1));
 
   const fx = Math.sin(S.h), fz = Math.cos(S.h);      // вперёд
   const rx = -fz, rz = fx;                           // вправо
@@ -698,8 +699,8 @@ function step(dt) {
   S.drift += ((wantDrift ? 1 : 0) - S.drift) * Math.min(1, (wantDrift ? 5 : 4) * dt);
   const maxYaw = slide * grip * (1 + 0.2 * S.drift) / Math.max(3, v);             // сколько шины держат
   const geomYaw = v / CAR.wheelBase * Math.tan(CAR.maxSteer); // сколько дали бы колёса при полном повороте
-  // На скорости полный руль мягче (до -20% на 180 км/ч): вход в поворот не бросает машину в занос
-  const fullYaw = Math.min(geomYaw, maxYaw) * (1 - 0.2 * clamp((v - 12) / 38, 0, 1));
+  // На скорости полный руль мягче (до -8% на 180 км/ч): вход в поворот не бросает машину в занос
+  const fullYaw = Math.min(geomYaw, maxYaw) * (1 - 0.08 * clamp((v - 12) / 38, 0, 1));
   S.steer = input.s * Math.atan(fullYaw * CAR.wheelBase / Math.max(1, v)); // угол колёс для картинки
   let want = input.s * fullYaw * Math.sign(vf || 1);
   S.slip = v > 3 ? Math.atan2(Math.abs(vl), v) : 0;
