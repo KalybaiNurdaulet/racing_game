@@ -77,6 +77,42 @@ const ROAD = 9;     // половина ширины дороги, м
 const sound = createSound();
 const TEST = { road: false, cam: null };  // для автотестов: везде дорога; своя камера
 
+// ================= Трассы и оформление =================
+// Все трассы начинаются в точке (0, 0) и едут вперёд по +z (линия старта и арка стоят там).
+// Выбор трассы хранится в localStorage; ссылка для друзей содержит &track=N, чтобы у всех была одна.
+const TRACKS = [
+  { name: 'Зимняя классика', about: 'Длинные виражи и один тугой поворот, 2,1 км. День', theme: 'day', seed: 7, pts: [
+    [0, 0], [0, 120], [0, 230], [40, 300], [120, 330], [200, 320], [260, 270], [300, 210], [370, 185], [440, 195],
+    [500, 160], [510, 90], [470, 30], [400, 0], [380, -70], [415, -135], [480, -175], [505, -240], [450, -300],
+    [360, -305], [260, -275], [190, -210], [120, -170], [50, -180], [-10, -140], [-30, -70]] },
+  { name: 'Ёлочный городок', about: 'Техничная: шиканы и шпилька, 1,3 км. Закат и гирлянды', theme: 'dusk', seed: 11, pts: [
+    [0, 0], [0, 100], [-10, 175], [-65, 225], [-140, 240], [-205, 205], [-220, 140], [-175, 95], [-110, 100], [-65, 70],
+    [-60, 10], [-120, -35], [-185, -70], [-205, -140], [-160, -200], [-90, -210], [-30, -165], [0, -90]] },
+  { name: 'Новогодняя ночь', about: 'Быстрая, 2 км. Ночь, звёзды и фейерверки', theme: 'night', seed: 23, pts: [
+    [0, 0], [0, 160], [-10, 300], [-60, 390], [-150, 430], [-250, 420], [-320, 360], [-345, 285], [-320, 215], [-260, 175],
+    [-240, 110], [-290, 50], [-380, 20], [-440, -60], [-420, -150], [-350, -210], [-260, -230], [-180, -215], [-110, -215],
+    [-40, -170], [0, -90]] },
+];
+let TRACK_ID = 0;
+{
+  const m = location.hash.match(/track=(\d+)/);
+  let v = m ? +m[1] : NaN;
+  if (!(v >= 0 && v < TRACKS.length)) { try { const t = localStorage.getItem('track'); v = t === null ? NaN : +t; } catch {} }
+  TRACK_ID = v >= 0 && v < TRACKS.length ? Math.floor(v) : 0;
+}
+const TRACK = TRACKS[TRACK_ID];
+// skyDir: [высота солнца°, азимут°]; moon: свет луны ночью; bulbs: яркость гирлянд
+const THEMES = {
+  day: { skyDir: [14, 215], turb: 6, ray: 1.6, mie: 0.004, mieG: 0.85, fog: 0xc4d2df, fogNear: 30, fogFar: 650, expo: 0.85,
+    hemi: [0xdde8f5, 0x9aa8b5, 0.6], sun: [0xffe2c0, 2.6], env: 0.7, night: false, bulbs: 0.8 },
+  dusk: { skyDir: [3, 235], turb: 9, ray: 2.4, mie: 0.012, mieG: 0.92, fog: 0xe3b399, fogNear: 25, fogFar: 560, expo: 0.8,
+    hemi: [0xffcfb0, 0x6f7391, 0.55], sun: [0xff9a5a, 2.3], env: 0.45, night: false, bulbs: 1.1 },
+  night: { skyDir: [-14, 215], moon: [38, 150], turb: 2, ray: 0.3, mie: 0.002, mieG: 0.8, fog: 0x0b1432, fogNear: 12, fogFar: 430, expo: 1.0,
+    hemi: [0x7189d0, 0x1d2848, 0.7], sun: [0x9db8ff, 1.15], env: 0.3, night: true, bulbs: 1.5 },
+};
+const THEME = THEMES[TRACK.theme];
+const dirFrom = (elev, az) => new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elev), THREE.MathUtils.degToRad(az));
+
 // ================= Сцена =================
 // Качество: low (слабый ноутбук), mid, high. Влияет только на картинку, не на физику.
 let QUALITY = 'high';
@@ -90,32 +126,32 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85;
+renderer.toneMappingExposure = THEME.expo;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const FOG = 0xc4d2df;
-scene.fog = new THREE.Fog(FOG, 30, 650);
+scene.fog = new THREE.Fog(THEME.fog, THEME.fogNear, THEME.fogFar);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
 
 // Небо с низким зимним солнцем; из него же строится отражение для блестящих поверхностей
 const sky = new Sky(); sky.scale.setScalar(2500);
-const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 14), THREE.MathUtils.degToRad(215));
+const skyDir = dirFrom(...THEME.skyDir);
+const sunDir = THEME.moon ? dirFrom(...THEME.moon) : skyDir;   // свет и тени: солнце или луна
 Object.assign(sky.material.uniforms, {});
-sky.material.uniforms.turbidity.value = 6;
-sky.material.uniforms.rayleigh.value = 1.6;
-sky.material.uniforms.mieCoefficient.value = 0.004;
-sky.material.uniforms.mieDirectionalG.value = 0.85;
-sky.material.uniforms.sunPosition.value.copy(sunDir);
+sky.material.uniforms.turbidity.value = THEME.turb;
+sky.material.uniforms.rayleigh.value = THEME.ray;
+sky.material.uniforms.mieCoefficient.value = THEME.mie;
+sky.material.uniforms.mieDirectionalG.value = THEME.mieG;
+sky.material.uniforms.sunPosition.value.copy(skyDir);
 scene.add(sky);
 {
   const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
   envScene.add(sky.clone());
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-  scene.environmentIntensity = 0.7;
+  scene.environmentIntensity = THEME.env;
 }
 
-scene.add(new THREE.HemisphereLight(0xdde8f5, 0x9aa8b5, 0.6));
-const sun = new THREE.DirectionalLight(0xffe2c0, 2.6);
+scene.add(new THREE.HemisphereLight(...THEME.hemi));
+const sun = new THREE.DirectionalLight(...THEME.sun);
 sun.castShadow = true; sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 });
@@ -148,12 +184,7 @@ function tex(name, repeat, color = false) {
 }
 
 // ================= Трасса =================
-// Длинная трасса в духе Blur: ~2.1 км, широкая, быстрые виражи, S-связка и один тугой поворот (радиус ~30 м)
-const curve = new THREE.CatmullRomCurve3([
-  [0, 0], [0, 120], [0, 230], [40, 300], [120, 330], [200, 320], [260, 270], [300, 210], [370, 185], [440, 195],
-  [500, 160], [510, 90], [470, 30], [400, 0], [380, -70], [415, -135], [480, -175], [505, -240], [450, -300],
-  [360, -305], [260, -275], [190, -210], [120, -170], [50, -180], [-10, -140], [-30, -70],
-].map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+const curve = new THREE.CatmullRomCurve3(TRACK.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
 const N = 1800;
 const pts = curve.getSpacedPoints(N).slice(0, N);
 const trackLength = curve.getLength();
@@ -214,7 +245,10 @@ function nearest(x, z) {
 
 // ================= Рельеф =================
 // У трассы ровно, дальше холмы, ещё дальше горы. Физика остаётся плоской: машина только поднимается по высоте.
-const CENTER = { x: 240, z: 10 };
+const BOX = (() => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+  return { x0, x1, z0, z1 }; })();
+const CENTER = { x: (BOX.x0 + BOX.x1) / 2, z: (BOX.z0 + BOX.z1) / 2 };
 function hills(x, z) {
   return Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 + 0.4) * 1.0
     + Math.sin(x * 0.047 - z * 0.033 + 2.1) * 0.5
@@ -246,14 +280,14 @@ function heightAt(x, z) { return groundH(x, z, nearest(x, z).dist); }
 }
 
 // Одинаковые «случайные» числа у всех игроков, чтобы лес совпадал
-let seed = 7;
+let seed = TRACK.seed;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ================= Лес и вешки =================
 // Ближний лес (до 75 м) как раньше, дальний — на холмах. Всё из seed, поэтому у всех игроков одинаково.
 const trees = [];
-for (let k = 0; k < 6000 && trees.length < 750; k++) {
-  const x = -90 + rnd() * 470, z = -255 + rnd() * 530, d = nearest(x, z).dist;
+for (let k = 0; k < 9000 && trees.length < 750; k++) {
+  const x = BOX.x0 - 80 + rnd() * (BOX.x1 - BOX.x0 + 160), z = BOX.z0 - 80 + rnd() * (BOX.z1 - BOX.z0 + 160), d = nearest(x, z).dist;
   if (d > ROAD + 5 && d < 75) trees.push({ x, z, s: 0.8 + rnd() * 0.9, r: rnd() * 6, d });
 }
 for (let k = 0; k < 12000 && trees.length < 3200; k++) {
@@ -261,6 +295,16 @@ for (let k = 0; k < 12000 && trees.length < 3200; k++) {
   if (d >= 75 && Math.hypot(x - CENTER.x, z - CENTER.z) < 430) trees.push({ x, z, s: 0.9 + rnd() * 1.1, r: rnd() * 6, d });
 }
 for (const t of trees) t.y = groundH(t.x, t.z, t.d);
+
+const ptAt = (i, off, y = 0) => { const k = ((i % N) + N) % N; return new THREE.Vector3(pts[k].x + rights[k].x * off, y, pts[k].z + rights[k].z * off); };
+const rndPick = arr => arr[Math.floor(rnd() * arr.length)];
+// Ёлки-великаны у дороги (позиции считаются до посадки леса, чтобы рядом не росли обычные)
+const giants = [];
+for (const [frac, side] of [[0.07, -1], [0.45, 1], [0.78, -1]]) {
+  const i = Math.floor(frac * N), q = ptAt(i, side * (ROAD + 17));
+  for (let k = trees.length - 1; k >= 0; k--) if (Math.hypot(trees[k].x - q.x, trees[k].z - q.z) < 10) trees.splice(k, 1);
+  giants.push({ x: q.x, z: q.z, s: 2.4, r: rnd() * 6, d: ROAD + 17, y: groundH(q.x, q.z, ROAD + 17), cr: 3 });
+}
 
 // Ель: ствол и ярусы веток, сверху на ветках снег. Три варианта формы.
 function pine(variant) {
@@ -325,6 +369,196 @@ for (const [h, y, c] of [[1.1, 0.55, 0xd9503f], [0.22, 0.8, 0xffffff]]) {
   const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(c === 0xffffff ? 0.075 : 0.06, 0.07, h, 6), mat(c, { roughness: 0.5 }), poles.length);
   poles.forEach((p, i) => { tmp.position.set(p.x, y, p.z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); });
   m.castShadow = true; m.frustumCulled = false; scene.add(m);
+}
+
+// ================= Новогоднее оформление =================
+// Всё из seed трассы, поэтому у всех игроков одинаковое: гирлянды вдоль дороги, арка на старте, наряженные ёлки,
+// снеговики и подарки (с ними можно столкнуться, как с деревьями), ночью ещё звёзды, луна и фейерверки.
+function mergeGeo(list) {                                // [{ g, color }] -> одна геометрия с цветами вершин
+  const gs = list.map(({ g, color }) => ({ g: g.index ? g.toNonIndexed() : g, c: new THREE.Color(color) }));
+  let n = 0; for (const { g } of gs) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  let o = 0;
+  for (const { g, c } of gs) {
+    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+    for (let i = 0; i < g.attributes.position.count; i++) col.set([c.r, c.g, c.b], (o + i) * 3);
+    o += g.attributes.position.count; g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+const BULB_COLORS = [0xff3b3b, 0xffd24a, 0x4ac8ff, 0x57e07a];
+const bulbMats = BULB_COLORS.map(c => new THREE.MeshBasicMaterial({ color: c }));
+const bulbBase = BULB_COLORS.map(c => new THREE.Color(c));
+
+// Гирлянды: тонкие стойки каждые ~30 м по обе стороны, между ними провисают провод с лампочками
+{
+  const M = Math.floor(N / 28), post = [], bulbs = [[], [], [], []], wire = [];
+  for (const side of [-1, 1]) {
+    const off = side * (ROAD + 2.2);
+    for (let j = 0; j < M; j++) {
+      const a = Math.round(j * N / M), b = Math.round((j + 1) * N / M), len = b - a;
+      post.push(ptAt(a, off));
+      for (let k = a; k < b; k += 2) {
+        const t0 = (k - a) / len, t1 = Math.min(1, (k + 2 - a) / len), p0 = ptAt(k, off), p1 = ptAt(Math.min(k + 2, b), off);
+        const y0 = 3.1 - 0.8 * Math.sin(Math.PI * t0), y1 = 3.1 - 0.8 * Math.sin(Math.PI * t1);
+        bulbs[(j + (k - a) / 2) % 4].push([p0.x, y0 - 0.14, p0.z]);
+        wire.push(p0.x, y0, p0.z, p1.x, y1, p1.z);
+      }
+    }
+  }
+  const pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.1, 3.1, 6).translate(0, 1.55, 0), mat(0x3a4650, { roughness: 0.6 }), post.length);
+  post.forEach((q, i) => { tmp.position.copy(q); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); pm.setMatrixAt(i, tmp.matrix); });
+  pm.castShadow = true; pm.frustumCulled = false; scene.add(pm);
+  const bg = new THREE.IcosahedronGeometry(0.17, 1);
+  bulbs.forEach((list, c) => {
+    const m = new THREE.InstancedMesh(bg, bulbMats[c], list.length);
+    list.forEach((q, i) => { tmp.position.set(...q); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); });
+    m.frustumCulled = false; scene.add(m);
+  });
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+  const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1b242b })); wl.frustumCulled = false; scene.add(wl);
+}
+
+// Арка над стартом с надписью (с обеих сторон читается правильно)
+{
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192;
+  const c = cv.getContext('2d'), gr = c.createLinearGradient(0, 0, 1024, 0);
+  gr.addColorStop(0, '#9c1f2b'); gr.addColorStop(0.5, '#c8323f'); gr.addColorStop(1, '#9c1f2b');
+  c.fillStyle = gr; c.fillRect(0, 0, 1024, 192);
+  c.strokeStyle = '#f5d36b'; c.lineWidth = 8; c.strokeRect(10, 10, 1004, 172);
+  c.fillStyle = '#fff6d9'; c.font = 'bold 92px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('С НОВЫМ ' + (new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0)) + '!', 512, 100);
+  const banner = new THREE.CanvasTexture(cv); banner.colorSpace = THREE.SRGBColorSpace; banner.anisotropy = 4;
+  const bm = new THREE.MeshBasicMaterial({ map: banner, side: THREE.FrontSide });
+  const W = 2 * (ROAD + 2.4), arch = mat(0xe8edf1, { roughness: 0.5 });
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 8, 10), arch); post.position.set(sx * (ROAD + 2.4), 4, 16.4); post.castShadow = true; scene.add(post);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 1.2, 1.1, 1.1), arch); beam.position.set(0, 8.1, 16.4); beam.castShadow = true; scene.add(beam);
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(W - 1, 3), bm); front.position.set(0, 6.2, 15.8); front.rotation.y = Math.PI; scene.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W - 1, 3), bm); back.position.set(0, 6.2, 17.0); scene.add(back);
+  const am = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 1), bulbMats[1], 36);
+  for (let i = 0; i < 36; i++) { tmp.position.set(-W / 2 + 0.3 + (W - 0.6) * i / 35, 8.8, 16.4); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); am.setMatrixAt(i, tmp.matrix); }
+  am.frustumCulled = false; scene.add(am);
+}
+
+// Наряженные ёлки: шары на ближних деревьях, ёлки-великаны со звездой у дороги
+const ORN = [0xff3b3b, 0xffd24a, 0x4ac8ff, 0xb46bff, 0xffffff, 0xff8fd0];
+{
+  const near = trees.filter(t => t.d < 45 && !t.deco && rnd() < 0.45);
+  const items = [];
+  for (const t of near) for (let k = 0; k < 7; k++) {
+    const y = 1.9 + rnd() * 4.6, r = 2.3 * (1 - (y - 1.4) / 6.8) * t.s * 0.82, a = rnd() * 6.283;
+    items.push([t.x + Math.cos(a) * r, t.y + y * t.s, t.z + Math.sin(a) * r, 0.13 * t.s]);
+  }
+  for (const g of giants) for (let k = 0; k < 90; k++) {
+    const y = 1.9 + rnd() * 4.8, r = 2.3 * (1 - (y - 1.4) / 6.8) * g.s * 0.84, a = rnd() * 6.283;
+    items.push([g.x + Math.cos(a) * r, g.y + y * g.s, g.z + Math.sin(a) * r, 0.2 * g.s]);
+  }
+  const om = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial(), items.length);
+  items.forEach(([x, y, z, r], i) => { tmp.position.set(x, y, z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(r); tmp.updateMatrix(); om.setMatrixAt(i, tmp.matrix); om.setColorAt(i, new THREE.Color(rndPick(ORN))); });
+  om.frustumCulled = false; scene.add(om);
+  const star = new THREE.OctahedronGeometry(0.55, 0).scale(1, 1.6, 1);
+  for (const g of giants) { const m = new THREE.Mesh(star, new THREE.MeshBasicMaterial({ color: 0xffe27a })); m.position.set(g.x, g.y + 7.9 * g.s * 0.97, g.z); m.scale.setScalar(g.s * 0.8); scene.add(m); }
+}
+// Деревья-великаны рисуются так же, как обычные
+for (const g of giants) trees.push(g);
+for (let v = 0; v < 1; v++) {
+  const m = new THREE.InstancedMesh(pine(2), treeMat, giants.length);
+  giants.forEach((t, i) => { tmp.position.set(t.x, t.y - 0.1, t.z); tmp.rotation.set(0, t.r, 0); tmp.scale.setScalar(t.s); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); });
+  m.castShadow = true; m.frustumCulled = false; scene.add(m);
+}
+// Снеговики и подарки вдоль дороги
+{
+  const sm = mergeGeo([
+    { g: new THREE.SphereGeometry(0.62, 10, 8).translate(0, 0.6, 0), color: 0xf4f8fc },
+    { g: new THREE.SphereGeometry(0.45, 10, 8).translate(0, 1.45, 0), color: 0xf4f8fc },
+    { g: new THREE.SphereGeometry(0.32, 10, 8).translate(0, 2.05, 0), color: 0xf4f8fc },
+    { g: new THREE.ConeGeometry(0.07, 0.4, 6).rotateX(Math.PI / 2).translate(0, 2.05, 0.38), color: 0xff8a1f },
+    { g: new THREE.TorusGeometry(0.34, 0.08, 6, 12).rotateX(Math.PI / 2).translate(0, 1.78, 0), color: 0xd9303b },
+    { g: new THREE.SphereGeometry(0.04, 5, 4).translate(-0.12, 2.12, 0.28), color: 0x111111 },
+    { g: new THREE.SphereGeometry(0.04, 5, 4).translate(0.12, 2.12, 0.28), color: 0x111111 },
+  ]);
+  const spots = [];
+  for (let k = 0; k < 26; k++) {
+    const i = Math.floor(rnd() * N), side = rnd() < 0.5 ? -1 : 1, q = ptAt(i, side * (ROAD + 4.5 + rnd() * 6)), d = nearest(q.x, q.z).dist;
+    if (d > ROAD + 3) spots.push({ x: q.x, z: q.z, y: groundH(q.x, q.z, d), r: Math.atan2(rights[i % N].x * -side, rights[i % N].z * -side) + (rnd() - 0.5) * 0.8 });
+  }
+  const snow = new THREE.InstancedMesh(sm, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), spots.length);
+  spots.forEach((t, i) => { tmp.position.set(t.x, t.y, t.z); tmp.rotation.set(0, t.r, 0); tmp.scale.setScalar(1.15); tmp.updateMatrix(); snow.setMatrixAt(i, tmp.matrix); trees.push({ x: t.x, z: t.z, s: 1, r: 0, d: 0, y: t.y, cr: 0.95, deco: true }); });
+  snow.castShadow = true; snow.frustumCulled = false; scene.add(snow);
+
+  const gifts = [];
+  for (let k = 0; k < 34; k++) {
+    const i = Math.floor(rnd() * N), side = rnd() < 0.5 ? -1 : 1, q = ptAt(i, side * (ROAD + 3.5 + rnd() * 5)), d = nearest(q.x, q.z).dist;
+    if (d > ROAD + 2.5) gifts.push({ x: q.x, z: q.z, y: groundH(q.x, q.z, d), r: rnd() * 6, s: 0.8 + rnd() * 0.9, c: rndPick(ORN.slice(0, 4).concat([0xb46bff])) });
+  }
+  const box = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.5 }), gifts.length);
+  const ribbon = new THREE.InstancedMesh(mergeGeo([
+    { g: new THREE.BoxGeometry(1.04, 1.04, 0.16).translate(0, 0.5, 0), color: 0xf5d36b }, { g: new THREE.BoxGeometry(0.16, 1.04, 1.04).translate(0, 0.5, 0), color: 0xf5d36b },
+  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), gifts.length);
+  gifts.forEach((t, i) => {
+    tmp.position.set(t.x, t.y, t.z); tmp.rotation.set(0, t.r, 0); tmp.scale.setScalar(t.s); tmp.updateMatrix();
+    box.setMatrixAt(i, tmp.matrix); ribbon.setMatrixAt(i, tmp.matrix); box.setColorAt(i, new THREE.Color(t.c));
+    trees.push({ x: t.x, z: t.z, s: 1, r: 0, d: 0, y: t.y, cr: 0.5 + t.s * 0.45, deco: true });
+  });
+  for (const m of [box, ribbon]) { m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+}
+
+// Ночное небо: звёзды, луна и фейерверки
+const fireworks = (() => {
+  if (!THEME.night) return { update() {} };
+  const stars = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) { const a = rnd() * 6.283, e = Math.asin(0.04 + rnd() * 0.96), r = 2300; stars.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(stars, 3));
+  const st = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, depthWrite: false }));
+  st.frustumCulled = false; scene.add(st);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 16), new THREE.MeshBasicMaterial({ color: 0xeef3ff, fog: false }));
+  moon.position.copy(sunDir).multiplyScalar(2200); scene.add(moon);
+
+  const B = 9, P = 80, pos = new Float32Array(B * P * 3), col = new Float32Array(B * P * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pm = new THREE.Points(g, new THREE.PointsMaterial({ size: 4.5, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  pm.frustumCulled = false; scene.add(pm);
+  const bursts = Array.from({ length: B }, () => ({ t0: -99, c: [0, 0, 0], v: new Float32Array(P * 3), rgb: [1, 1, 1] }));
+  let nextAt = 0;
+  return {
+    update(now, cx, cz) {
+      const t = now / 1000;
+      if (t > nextAt) {                               // запускаем новый залп вместо угасшего
+        nextAt = t + 0.5 + Math.random() * 0.8;
+        const b = bursts.find(b => t - b.t0 > 3.4);
+        if (b) {
+          const a = Math.random() * 6.283, d = 130 + Math.random() * 160, sp = 26 + Math.random() * 20;
+          b.t0 = t; b.c = [cx + Math.cos(a) * d, 70 + Math.random() * 70, cz + Math.sin(a) * d];
+          b.rgb = rndPick([[1, 0.3, 0.3], [1, 0.85, 0.3], [0.4, 0.8, 1], [0.5, 1, 0.5], [0.8, 0.5, 1], [1, 1, 1]]);
+          for (let k = 0; k < P; k++) {
+            const u = Math.random() * 2 - 1, th = Math.random() * 6.283, w = Math.sqrt(1 - u * u), r = sp * (0.55 + Math.random() * 0.45);
+            b.v.set([w * Math.cos(th) * r, u * r, w * Math.sin(th) * r], k * 3);
+          }
+        }
+      }
+      bursts.forEach((b, bi) => {
+        const age = t - b.t0, live = age >= 0 && age < 3.4, f = live ? Math.pow(1 - age / 3.4, 1.4) : 0;
+        for (let k = 0; k < P; k++) {
+          const o = (bi * P + k) * 3;
+          if (!live) { pos[o + 1] = -1e4; continue; }
+          pos[o] = b.c[0] + b.v[k * 3] * age * (1 - age * 0.12); pos[o + 1] = b.c[1] + b.v[k * 3 + 1] * age * (1 - age * 0.12) - 4 * age * age; pos[o + 2] = b.c[2] + b.v[k * 3 + 2] * age * (1 - age * 0.12);
+          col[o] = b.rgb[0] * f * 1.6; col[o + 1] = b.rgb[1] * f * 1.6; col[o + 2] = b.rgb[2] * f * 1.6;
+        }
+      });
+      g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+    },
+  };
+})();
+// Мигание гирлянд; вызывается каждый кадр
+function decorUpdate(now, cx, cz) {
+  const t = now / 1000;
+  bulbMats.forEach((m, k) => m.color.copy(bulbBase[k]).multiplyScalar(THEME.bulbs * (0.5 + 0.5 * Math.sin(t * 2.6 + k * 1.7)) + 0.25));
+  fireworks.update(now, cx, cz);
 }
 
 // ================= Падающий снег =================
@@ -728,6 +962,13 @@ function setLocals(n) {
   for (const p of players) withPlayer(p, () => { if (n > 1) gridPlace(); else placeAt(N - 5); p.cam.h = S.h; });
   layoutHud(); buildPickTabs();
 }
+// Выбор трассы: меняет трассу и перезагружает страницу. Пока в комнате друзья или ты зашёл по ссылке, трасса общая и не меняется.
+$('trackBtn').onclick = () => {
+  if (!canChangeTrack()) return;
+  try { localStorage.setItem('track', (TRACK_ID + 1) % TRACKS.length); } catch {}
+  location.hash = ''; location.reload();
+};
+const canChangeTrack = () => net.role === 'solo' && !net.roomId && !carLocked();
 document.querySelectorAll('#locals button').forEach(b => { b.onclick = () => { setLocals(+b.dataset.n); b.blur(); }; });
 
 // Окна: один игрок на весь экран, двое рядом, трое в сетке 2×2 (четвёртая клетка пустая)
@@ -829,7 +1070,7 @@ function step(dt) {
 
   // Деревья
   for (const t of trees) {
-    const dx = S.x - t.x, dz = S.z - t.z, d = Math.hypot(dx, dz), min = 1.5;
+    const dx = S.x - t.x, dz = S.z - t.z, d = Math.hypot(dx, dz), min = t.cr || 1.5;
     if (d < min && d > 0) {
       const nx = dx / d, nz = dz / d, vn = S.vx * nx + S.vz * nz;
       S.x = t.x + nx * min; S.z = t.z + nz * min;
@@ -1149,7 +1390,7 @@ setInterval(() => {
 
 // ---- панель комнаты
 $('copy').onclick = async () => {
-  const url = new URL(location.href); url.hash = 'room=' + gameId;
+  const url = new URL(location.href); url.hash = 'room=' + gameId + '&track=' + TRACK_ID;
   try { await navigator.clipboard.writeText(url.href); $('copy').textContent = 'Ссылка скопирована'; }
   catch { prompt('Отправь эту ссылку друзьям:', url.href); }
   setTimeout(() => { $('copy').textContent = 'Скопировать ссылку для друзей'; }, 2000);
@@ -1186,6 +1427,8 @@ function roomUI() {
     : net.role === 'solo' && !multi ? 'Отправь ссылку друзьям. Каждому нужен свой компьютер и свой телефон.'
     : allDone ? 'Заезд окончен!' : '');
   document.querySelectorAll('#locals button').forEach(b => { b.classList.toggle('on', +b.dataset.n === players.length); b.disabled = !canChangeLocals(); });
+  $('trackBtn').textContent = 'Трасса: ' + TRACK.name; $('trackBtn').title = TRACK.about + (canChangeTrack() ? '. Нажми, чтобы сменить' : '. Менять нельзя, пока вы в общей комнате');
+  $('trackBtn').disabled = !canChangeTrack();
   $('locals').title = net.role === 'host' ? 'Число игроков нельзя менять, пока друзья в комнате: сначала выставь его, потом отправляй ссылку' : '';
 }
 setInterval(roomUI, 250);
@@ -1290,9 +1533,12 @@ function frame(now) {
     updateViewHud();
   });
   drawRemotes(now, dt);
+  decorUpdate(now, players[0].S.x, players[0].S.z);
 
   // Дальше всё про первого игрока (curK === 0): его цифры на экране и звук мотора
   $('kmh').textContent = Math.round(Math.abs(S.vf) * 3.6);
+  $('join').style.opacity = Math.abs(S.vf) > 2 ? '0' : '';   // панель с QR не мешает, пока едешь
+  $('join').style.pointerEvents = Math.abs(S.vf) > 2 ? 'none' : '';
   $('lap').textContent = fmt(running ? simTime - lap : 0);
   const left = (race.goAt - now) / 1000;
   const beepNow = race.phase === 'count' ? Math.ceil(left) : race.phase === 'race' && left > -1 ? 0 : null;

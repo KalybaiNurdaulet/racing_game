@@ -26,7 +26,9 @@
   #carName { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #changeCar { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
   #changeCar:disabled { opacity: .5; cursor: default; }
-  #room { left: 24px; top: 252px; width: 230px; font-size: 14px; }
+  #trackBtn { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 6px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #trackBtn:disabled { opacity: .5; cursor: default; }
+  #room { left: 24px; top: 300px; width: 230px; font-size: 14px; }
   #room input { width: 100%; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; margin: 4px 0 8px; }
   #room button { font: inherit; width: 100%; padding: 6px; margin: 2px 0; border: 0; border-radius: 7px; background: #f2b84b; color: #14212b; font-weight: 600; cursor: pointer; }
   #roomMsg { color: #c9d6dd; margin: 4px 0; } #roomMsg:empty { display: none; }
@@ -59,16 +61,19 @@
   #pickTabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
   #pickTabs button { font: 600 14px system-ui, sans-serif; padding: 6px 14px; border: 2px solid transparent; border-radius: 9px; background: rgba(255, 255, 255, .12); color: inherit; cursor: pointer; }
   #pickTabs button.on { border-color: #f2b84b; background: rgba(242, 184, 75, .2); }
-  #pick { position: fixed; left: 0; right: 0; bottom: 0; padding: 22px 24px 28px; background: linear-gradient(transparent, rgba(20, 33, 43, .85) 30%); color: #f3f8fa; text-align: center; z-index: 5; }
-  #pick h2 { font-size: 26px; margin-bottom: 4px; } #pick p { color: #c9d6dd; margin-bottom: 14px; font-size: 14px; }
-  #cards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .card { width: 200px; padding: 12px 14px; border: 2px solid transparent; border-radius: 12px; background: rgba(255, 255, 255, .1); color: inherit; font: 14px system-ui, sans-serif; text-align: left; cursor: pointer; }
+  #pick { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: clamp(420px, calc(100vw - 580px), 860px); padding: 14px 16px 16px; border-radius: 16px; background: rgba(20, 33, 43, .88); color: #f3f8fa; text-align: center; z-index: 5; }
+  #pick h2 { font-size: 20px; margin-bottom: 2px; } #pick p { color: #c9d6dd; margin-bottom: 10px; font-size: 13px; }
+  #cards { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
+  .card { flex: none; width: 168px; padding: 10px 12px; border: 2px solid transparent; border-radius: 12px; background: rgba(255, 255, 255, .1); color: inherit; font: 13px system-ui, sans-serif; text-align: left; cursor: pointer; }
   .card.on { border-color: #f2b84b; background: rgba(242, 184, 75, .18); }
-  .card b { display: block; font-size: 18px; } .card small { display: block; color: #c9d6dd; margin: 2px 0 8px; min-height: 2.6em; }
-  .card .sw { height: 8px; border-radius: 4px; margin-bottom: 8px; } .card .row span { width: 70px; }
-  #go { margin-top: 16px; font: 600 20px system-ui, sans-serif; padding: 12px 40px; border: 0; border-radius: 12px; background: #f2b84b; color: #14212b; cursor: pointer; }
-  #join { position: fixed; right: 24px; bottom: 76px; width: 220px; background: #fff; border-radius: 14px; padding: 20px; }
-  #join h2 { font-size: 20px; margin-bottom: 10px; } #join p { font-size: 14px; margin-top: 10px; color: #42545f; }
+  .card b { display: block; font-size: 15px; } .card small { display: block; color: #c9d6dd; margin: 2px 0 6px; min-height: 2.6em; font-size: 12px; }
+  .card .sw { height: 6px; border-radius: 3px; margin-bottom: 6px; } .card .row { margin: 1px 0; font-size: 12px; } .card .row span { width: 62px; }
+  #go { margin-top: 8px; font: 600 16px system-ui, sans-serif; padding: 9px 32px; border: 0; border-radius: 10px; background: #f2b84b; color: #14212b; cursor: pointer; }
+  body.picking #speed, body.picking #join { display: none; }
+  #join { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); width: clamp(380px, calc(100vw - 580px), 480px); display: flex; align-items: center; gap: 14px; background: rgba(255, 255, 255, .94); border-radius: 14px; padding: 10px 14px; }
+  #join { transition: opacity .3s; }
+  #join .jq { flex: none; width: 104px; } #join .jt { flex: 1; min-width: 0; }
+  #join h2 { font-size: 15px; margin-bottom: 2px; } #join p { font-size: 12px; margin-top: 2px; color: #42545f; line-height: 1.25; }
   #qr svg { display: block; width: 100%; height: auto; }
 </style>
 </head>
@@ -76,6 +81,7 @@
 <div class="box" id="net">Телефон не подключён</div>
 <div class="box" id="prog"><div class="m"><i id="progFill"></i></div><span id="progText">0%</span></div>
 <div class="box" id="cars">Машина<b id="carName"></b><button id="changeCar">Сменить машину (C)</button>
+  <button id="trackBtn">Трасса</button>
   <div id="locals"><span>Игроков за экраном</span><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
 <div class="box" id="mini"><div id="miniPlace"></div><canvas id="miniMap" width="360" height="360"></canvas></div>
@@ -104,14 +110,16 @@
   <button id="go">Поехали (Enter)</button>
 </div>
 <div id="join">
-  <h2>Подключи телефон</h2>
-  <div id="qr"></div>
-  <p id="joinText">Готовлю код…</p>
-  <p>Клавиатура: стрелки или WASD. R возвращает на трассу, C меняет машину, M выключает звук.</p>
+  <div class="jq"><div id="qr"></div></div>
+  <div class="jt">
+    <h2>Подключи телефон</h2>
+    <p id="joinText">Готовлю код…</p>
+    <p>Клавиатура: стрелки или WASD. R на трассу, C машина, M звук.</p>
+  </div>
 </div>
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=27"></script>
+<script type="module" src="game.js?v=29"></script>
 </body>
 </html>
