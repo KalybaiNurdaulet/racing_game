@@ -81,21 +81,30 @@ const TEST = { road: false, cam: null };  // для автотестов: вез
 // Все трассы начинаются в точке (0, 0) и едут вперёд по +z (линия старта и арка стоят там).
 // Выбор трассы хранится в localStorage; ссылка для друзей содержит &track=N, чтобы у всех была одна.
 const TRACKS = [
-  { name: 'Зимняя классика', about: 'Длинные виражи и один тугой поворот, 4,2 км. День', theme: 'day', seed: 7, scale: 2, pts: [
-    [0, 0], [0, 120], [0, 230], [40, 300], [120, 330], [200, 320], [260, 270], [300, 210], [370, 185], [440, 195],
-    [500, 160], [510, 90], [470, 30], [400, 0], [380, -70], [415, -135], [480, -175], [505, -240], [450, -300],
-    [360, -305], [260, -275], [190, -210], [120, -170], [50, -180], [-10, -140], [-30, -70]] },
-  { name: 'Ёлочный городок', about: 'Техничная: шиканы и шпилька, 3 км. Закат и гирлянды', theme: 'dusk', seed: 11, scale: 2.2, pts: [
-    [0, 0], [0, 100], [-10, 175], [-65, 225], [-140, 240], [-205, 205], [-220, 140], [-175, 95], [-110, 100], [-65, 70],
-    [-60, 10], [-120, -35], [-185, -70], [-205, -140], [-160, -200], [-90, -210], [-30, -165], [0, -90]] },
-  { name: 'Новогодняя ночь', about: 'Быстрая, 4 км. Ночь, звёзды и фейерверки', theme: 'night', seed: 23, scale: 2, pts: [
-    [0, 0], [0, 160], [-10, 300], [-60, 390], [-150, 430], [-250, 420], [-320, 360], [-345, 285], [-320, 215], [-260, 175],
-    [-240, 110], [-290, 50], [-380, 20], [-440, -60], [-420, -150], [-350, -210], [-260, -230], [-180, -215], [-110, -215],
-    [-40, -170], [0, -90]] },
+  // forks: развилки. from/to: где съезд и где слияние (берётся ближайшая точка основной трассы), via: точки объездной дороги.
+  // boosts: доли круга, где лежат ускорители; gates: доли круга, где стоят ёлочные ворота.
+  { name: 'Зимняя классика', about: 'Серпантин, шпильки и объезд по прямой, 2,2 км. День', theme: 'day', seed: 7,
+    boosts: [0.06, 0.3, 0.58, 0.86], gates: [0.1, 0.2, 0.38, 0.5, 0.66, 0.8, 0.93],
+    forks: [{ from: [415, 295], to: [435, -150], via: [[440, 250], [420, 130], [440, 10], [400, -70]] }],
+    pts: [[0, 0], [0, 110], [0, 200], [30, 270], [90, 300], [160, 290], [220, 335], [290, 345], [350, 305], [415, 295], [478, 330], [525, 280], [525, 205],
+      [485, 145], [505, 85], [545, 25], [525, -45], [465, -85], [435, -150], [475, -215], [425, -275], [345, -275], [275, -225], [205, -255],
+      [135, -305], [65, -275], [20, -205], [0, -110]] },
+  { name: 'Ёлочный городок', about: 'Техничная: петли, шиканы и два объезда, 2,1 км. Закат', theme: 'dusk', seed: 11,
+    boosts: [0.08, 0.35, 0.62, 0.9], gates: [0.12, 0.22, 0.45, 0.55, 0.72, 0.84],
+    forks: [{ from: [320, 310], to: [200, 125], via: [[250, 255]] }, { from: [-20, 160], to: [40, 280], via: [[10, 220]] }],
+    pts: [[0, 0], [0, 90], [-20, 160], [-80, 190], [-120, 250], [-80, 310], [-10, 320], [40, 280], [90, 250], [150, 270], [190, 330], [260, 350], [320, 310],
+      [330, 240], [290, 190], [230, 180], [200, 125], [230, 70], [300, 55], [345, 0], [330, -70], [270, -105], [200, -90], [150, -130], [160, -200],
+      [110, -250], [40, -240], [0, -180], [10, -100]] },
+  { name: 'Новогодняя ночь', about: 'Быстрые дуги, шпилька и два объезда, 2 км. Ночь и фейерверки', theme: 'night', seed: 23,
+    boosts: [0.05, 0.28, 0.5, 0.82], gates: [0.1, 0.18, 0.4, 0.6, 0.7, 0.9],
+    forks: [{ from: [-60, 340], to: [-250, 165], via: [[-150, 290]] }, { from: [-350, -170], to: [-100, -250], via: [[-260, -230], [-180, -225]] }],
+    pts: [[0, 0], [0, 140], [-10, 260], [-60, 340], [-150, 375], [-250, 365], [-320, 320], [-350, 250], [-320, 190], [-250, 165], [-215, 110], [-250, 50],
+      [-330, 20], [-400, -30], [-410, -110], [-350, -170], [-270, -190], [-200, -160], [-150, -200], [-100, -250], [-30, -240], [10, -170], [0, -90]] },
   // Город: улицы по прямоугольникам, углы скругляются (cut = на каком расстоянии от угла начинается поворот).
   // Вдоль дороги отбойники: из города не вылетишь, только скользишь вдоль стены.
-  { name: 'Новогодний город', about: 'Улицы, дома и отбойники, 3,4 км. Ночь, окна горят', theme: 'night', seed: 31, city: true, walls: true, cut: 80,
-    poly: [[0, -560], [0, 540], [-420, 540], [-420, 300], [-180, 300], [-180, 40], [-560, 40], [-560, -280], [-280, -280], [-280, -560]] },
+  { name: 'Новогодний город', about: 'Улицы, дома, ускорители и отбойники, 2,4 км. Ночь', theme: 'night', seed: 31, city: true, walls: true, cut: 50,
+    boosts: [0.07, 0.3, 0.55, 0.8], gates: [0.12, 0.25, 0.42, 0.62, 0.75, 0.9],
+    poly: [[0, -340], [0, 300], [-200, 300], [-200, 160], [-80, 160], [-80, 20], [-260, 20], [-260, -120], [-400, -120], [-400, -340], [-250, -340], [-250, -170], [-130, -170], [-130, -340]] },
 ];
 let TRACK_ID = 0;
 {
@@ -204,18 +213,42 @@ const pts = curve.getSpacedPoints(N).slice(0, N);
 const trackLength = curve.getLength();
 const dirs = pts.map((p, i) => pts[(i + 1) % N].clone().sub(pts[(i + N - 1) % N]).normalize());
 const rights = dirs.map(d => new THREE.Vector3(-d.z, 0, d.x));
+// Развилки: объездные дороги. Их точки дописаны в pts/dirs/rights после основных N точек, MAPI[i] = номер соответствующей
+// точки основной трассы (для прогресса круга и мини-карты), forkSegs = где лежит каждая объездная дорога.
+const MAPI = Array.from({ length: N }, (_, i) => i);
+const forkSegs = [];
+for (const f of TRACK.forks || []) {
+  const near = ([x, z]) => { let b = 0, d = 1e18; for (let i = 0; i < N; i++) { const q = (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2; if (q < d) { d = q; b = i; } } return b; };
+  const i0 = near(f.from), i1 = near(f.to), K = 24;
+  if (!(i0 > K && i1 > i0 + 40 && i1 < N - K)) continue;
+  const c = [pts[i0 - K], pts[i0], ...f.via.map(([x, z]) => new THREE.Vector3(x, 0, z)), pts[i1], pts[i1 + K]];
+  const cur = new THREE.CatmullRomCurve3(c, false, 'centripetal'), nc = c.length - 1, raw = [];
+  for (let k = 0; k <= 800; k++) raw.push(cur.getPoint((1 + (nc - 2) * k / 800) / nc));      // только участок между съездом и слиянием
+  const out = [raw[0]]; let acc = 0;
+  for (let k = 1; k < raw.length; k++) { acc += raw[k].distanceTo(raw[k - 1]); if (acc >= 1.25) { out.push(raw[k]); acc = 0; } }
+  const st = pts.length, n = out.length;
+  out.forEach((p, k) => {
+    pts.push(p);
+    const d = out[Math.min(n - 1, k + 1)].clone().sub(out[Math.max(0, k - 1)]).normalize();
+    dirs.push(d); rights.push(new THREE.Vector3(-d.z, 0, d.x));
+    MAPI.push(Math.round(i0 + (i1 - i0) * k / (n - 1)));
+  });
+  forkSegs.push({ s: st, n, i0, i1 });
+}
 
 // Лента вдоль трассы между смещениями a и b (dash: пунктир)
-function ribbon(a, b, y, material, dash = false) {
-  const v = [], uv = [], idx = [];
+function ribbon(a, b, y, material, dash = false, seg = null, trim = 0) {
+  const v = [], uv = [], idx = [], s0 = seg ? seg.s : 0, n = seg ? seg.n : N;   // seg: объездная дорога (не замкнута)
   let along = 0;
-  for (let i = 0; i < N; i++) {
-    if (i) along += pts[i].distanceTo(pts[i - 1]);
-    for (const [k, o] of [[0, a], [1, b]]) { v.push(pts[i].x + rights[i].x * o, y, pts[i].z + rights[i].z * o); uv.push(k * (b - a) / 6, along / 6); }
+  for (let i = 0; i < n; i++) {
+    const q = s0 + i;
+    if (i) along += pts[q].distanceTo(pts[q - 1]);
+    for (const [k, o] of [[0, a], [1, b]]) { v.push(pts[q].x + rights[q].x * o, y, pts[q].z + rights[q].z * o); uv.push(k * (b - a) / 6, along / 6); }
   }
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < (seg ? n - 1 : n); i++) {
     if (dash && i % 6 > 2) continue;
-    const j = (i + 1) % N;
+    if (seg && (i < trim || i >= n - 1 - trim)) continue;
+    const j = (i + 1) % n;
     idx.push(i * 2, j * 2, i * 2 + 1, i * 2 + 1, j * 2, j * 2 + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -240,6 +273,14 @@ ribbon(ROAD - 0.5, ROAD - 0.3, 0.05, paintLine);
 ribbon(-0.09, 0.09, 0.05, paintLine, true);
 ribbon(-ROAD / 2 - 0.08, -ROAD / 2 + 0.08, 0.05, paintLine, true); // полосы движения
 ribbon(ROAD / 2 - 0.08, ROAD / 2 + 0.08, 0.05, paintLine, true);
+for (const sg of forkSegs) {                    // объездные дороги: асфальт чуть выше основной, чтобы закрыть её разметку у съезда
+  ribbon(-ROAD, ROAD, 0.056, asphalt, false, sg);
+  ribbon(-ROAD - 1.2, -ROAD, 0.052, mat(0xdfe6ec, { roughness: 0.9 }), false, sg);
+  ribbon(ROAD, ROAD + 1.2, 0.052, mat(0xdfe6ec, { roughness: 0.9 }), false, sg);
+  ribbon(-ROAD + 0.3, -ROAD + 0.5, 0.07, paintLine, false, sg, 16);
+  ribbon(ROAD - 0.5, ROAD - 0.3, 0.07, paintLine, false, sg, 16);
+  ribbon(-0.09, 0.09, 0.07, paintLine, true, sg, 8);
+}
 
 // Линия старта
 for (let i = 0; i < 2 * ROAD; i++) for (let j = 0; j < 2; j++) {
@@ -544,6 +585,50 @@ for (let v = 0; v < 1; v++) {
     trees.push({ x: t.x, z: t.z, s: 1, r: 0, d: 0, y: t.y, cr: 0.5 + t.s * 0.45, deco: true });
   });
   for (const m of [box, ribbon]) { m.castShadow = true; m.frustumCulled = false; scene.add(m); }
+}
+
+// ================= Ускорители и ёлочные ворота =================
+// Ускоритель: полоса со стрелками, наехал - рывок вперёд на секунду. Ворота: гирлянда над дорогой, только для красоты.
+const pads = [];
+{
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(8,40,70,.85)'; g.fillRect(0, 0, 128, 256);
+  g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(5, 5, 118, 246);
+  g.fillStyle = '#35e0ff';
+  for (let k = 0; k < 3; k++) { const y = 200 - k * 66; g.beginPath(); g.moveTo(14, y); g.lineTo(64, y - 46); g.lineTo(114, y); g.lineTo(114, y + 22); g.lineTo(64, y - 24); g.lineTo(14, y + 22); g.fill(); }
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+  const padMat = new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  const geo = new THREE.PlaneGeometry(6.4, 12.8);
+  (TRACK.boosts || []).forEach((fr, k) => {
+    const i = Math.floor(fr * N) % N, off = [-3.2, 3.2, 0, -3.2][k % 4];
+    if (forkSegs.some(f => Math.abs(i - f.i0) < 40 || Math.abs(i - f.i1) < 40)) return;
+    const x = pts[i].x + rights[i].x * off, z = pts[i].z + rights[i].z * off;
+    const m = new THREE.Mesh(geo, padMat); m.rotation.set(Math.PI / 2, Math.atan2(dirs[i].x, dirs[i].z), 0, 'YXZ');
+    m.position.set(x, 0.1, z); m.renderOrder = 2; scene.add(m);
+    pads.push({ x, z, dx: dirs[i].x, dz: dirs[i].z });
+  });
+  const gl = (TRACK.gates || []).map(fr => Math.floor(fr * N) % N)
+    .filter(i => !forkSegs.some(f => Math.abs(i - f.i0) < 40 || Math.abs(i - f.i1) < 40));
+  if (gl.length) {
+    const W = ROAD + 3.4, NB = 15, cols = [0xff4455, 0xffd24a, 0x55e08a, 0x5ab8ff, 0xffffff];
+    const post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 7, 0.7), mat(0x7a2b2b, { roughness: 0.7 }), gl.length * 2);
+    const beam = new THREE.InstancedMesh(new THREE.BoxGeometry(2 * W, 0.7, 0.7), mat(0x7a2b2b, { roughness: 0.7 }), gl.length);
+    const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), gl.length * NB);
+    gl.forEach((i, k) => {
+      const ry = Math.atan2(-rights[i].z, rights[i].x);
+      for (const [j, sg] of [[0, -1], [1, 1]]) {
+        tmp.position.set(pts[i].x + rights[i].x * W * sg, 3.5, pts[i].z + rights[i].z * W * sg); tmp.rotation.set(0, ry, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); post.setMatrixAt(k * 2 + j, tmp.matrix);
+      }
+      tmp.position.set(pts[i].x, 7.1, pts[i].z); tmp.rotation.set(0, ry, 0); tmp.updateMatrix(); beam.setMatrixAt(k, tmp.matrix);
+      for (let b = 0; b < NB; b++) {
+        const o = -W + 0.8 + (2 * W - 1.6) * b / (NB - 1);
+        tmp.position.set(pts[i].x + rights[i].x * o, 6.55, pts[i].z + rights[i].z * o); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
+        bulb.setMatrixAt(k * NB + b, tmp.matrix); bulb.setColorAt(k * NB + b, new THREE.Color(cols[(b + k) % cols.length]));
+      }
+    });
+    for (const m of [post, beam, bulb]) { m.castShadow = m !== bulb; m.frustumCulled = false; scene.add(m); }
+  }
 }
 
 // ================= Отбойники и город =================
@@ -979,7 +1064,7 @@ function updateMarks() {
   }
 }
 
-let S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0, gear: 1, rpm: 900, shiftT: 0, sinceShift: 1 };
+let S = { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0, gear: 1, rpm: 900, shiftT: 0, sinceShift: 1, boost: 0, padCd: 0 };
 function placeAt(i, side = 0) {           // side: сдвиг вбок от центра дороги, м
   lastMark[0] = lastMark[1] = null;
   Object.assign(S, { x: pts[i].x + rights[i].x * side, z: pts[i].z + rights[i].z * side, h: Math.atan2(dirs[i].x, dirs[i].z), vx: 0, vz: 0, yaw: 0, vf: 0, vl: 0 });
@@ -1049,7 +1134,7 @@ const canChangeLocals = () => !carLocked() && net.role !== 'host';
 const gridPlace = () => placeAt((N - 6 - 6 * race.slot) % N, race.slot % 2 ? 4 : -4);
 function addPlayer() {
   const k = players.length;
-  const p = { k, S: { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0, gear: 1, rpm: 900, shiftT: 0, sinceShift: 1 },
+  const p = { k, S: { x: 0, z: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, vl: 0, off: false, slip: 0, accel: 0, i: 0, drift: 0, gear: 1, rpm: 900, shiftT: 0, sinceShift: 1, boost: 0, padCd: 0 },
     input: { s: 0, g: 0, b: 0 }, CAR: { ...CARS[0], wheelBase: 2.5 }, carIdx: 0, my: null, myColor: null, running: false, lap: 0, next: 1,
     lastMark: [null, null], slot: net.role === 'client' ? Math.min(k + 1, 3) : k, laps: 0, fin: null, cam: { h: 0, pull: 0, y: 0 },
     camera: new THREE.PerspectiveCamera(55, 1, 0.1, 3000), place: k + 1 };
@@ -1127,7 +1212,16 @@ const GEAR_FR = [0.26, 0.42, 0.58, 0.73, 0.87, 1.0];
 function doShift(d) { S.gear += d; S.shiftT = d > 0 ? 0.16 : 0.12; S.sinceShift = 0; if (curK === 0) sound.shift(d); }
 function step(dt) {
   const near = nearest(S.x, S.z);
-  S.off = !TEST.road && near.dist > ROAD + 0.3; S.i = near.i;
+  S.off = !TEST.road && near.dist > ROAD + 0.3; S.i = MAPI[near.i];
+  S.boost = Math.max(0, S.boost - dt); S.padCd = Math.max(0, S.padCd - dt);
+  if (!S.padCd) for (const p of pads) {
+    const ex = S.x - p.x, ez = S.z - p.z;
+    if (Math.abs(ex * p.dx + ez * p.dz) < 6.4 && Math.abs(-ex * p.dz + ez * p.dx) < 3.4) {
+      S.boost = 1.1; S.padCd = 2; S.vx += Math.sin(S.h) * 5; S.vz += Math.cos(S.h) * 5; buzz(90);
+      if (curK === 0) sound.shift(1);
+      break;
+    }
+  }
   // Прижимная сила: на скорости шины держат больше (до +60% на 180 км/ч), иначе быстрые машины еле поворачивают
   const grip = (S.off ? CAR.gripSnow : CAR.gripRoad) * (1 + (S.off ? 0.25 : 0.6) * clamp((Math.hypot(S.vx, S.vz) - 15) / 35, 0, 1));
 
@@ -1163,6 +1257,8 @@ function step(dt) {
   S.rpm += (rpmRaw - S.rpm) * Math.min(1, (S.shiftT > 0 ? 9 : 18) * dt);
   let a = input.g * CAR.engine * 1.02 * gm * pc * cut * traction * Math.max(0, 1 - Math.pow(v0 / CAR.topSpeed, 3));
   a -= vf * (S.off ? 0.25 : 0.02);
+  if (S.boost > 0) a += 16 * Math.min(1, S.boost * 3);
+  if (v0 > CAR.topSpeed * 1.02) a -= (v0 - CAR.topSpeed * 1.02) * 1.2;   // после ускорителя скорость возвращается к максимуму
   if (S.gear >= 1 && input.g < 0.2 && v0 > 3) a -= (1 - input.g) * (0.5 + 2.0 * rN);    // торможение мотором
   if (Math.abs(vf) < 0.3 && !input.g && !input.b) a = -vf / dt;
   if (input.b > 0) {
@@ -1238,7 +1334,7 @@ function step(dt) {
   }
   if (S.off && Math.abs(vf) > 5) buzz(35, 180);
   else if (S.slip > 0.2 && vf > 8) buzz(20, 160);
-  updateLap(near);
+  updateLap({ i: S.i, dist: near.dist });
 }
 
 // ================= Круги =================
@@ -1747,7 +1843,10 @@ const MC = { x: 0, z: 0 }; let MK = 1;
   for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
   MC.x = (x0 + x1) / 2; MC.z = (z0 + z1) / 2; MK = (MS - 2 * MPAD) / Math.max(x1 - x0, z1 - z0);
   const c = miniBg.getContext('2d'); c.lineJoin = c.lineCap = 'round';
-  const path = () => { c.beginPath(); pts.forEach((q, i) => { const [a, b] = mw(q.x, q.z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.closePath(); };
+  const path = () => {
+    c.beginPath(); for (let i = 0; i < N; i++) { const [a, b] = mw(pts[i].x, pts[i].z); i ? c.lineTo(a, b) : c.moveTo(a, b); } c.closePath();
+    for (const f of forkSegs) for (let k = 0; k < f.n; k += 3) { const q = pts[f.s + k], [a, b] = mw(q.x, q.z); k ? c.lineTo(a, b) : c.moveTo(a, b); }
+  };
   path(); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 16; c.stroke();
   path(); c.strokeStyle = '#33414b'; c.lineWidth = 10; c.stroke();
   const [sx, sy] = mw(pts[0].x, pts[0].z);                       // линия старта
@@ -1775,4 +1874,4 @@ setInterval(drawMini, 50);                              // 20 раз в секу
 
 requestAnimationFrame(frame);
 layoutHud();
-window.debug = { acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
+window.debug = { forkSegs, pads, MAPI, acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
