@@ -45,7 +45,7 @@
 </div>
 <div id="start">
   <h1>Телефон станет рулём</h1>
-  <p>Держи телефон горизонтально, экраном к себе. Правый палец веди вверх, чтобы дать газ, левый, чтобы тормозить.</p>
+  <p>Держи телефон горизонтально, экраном к себе. Правая половина экрана — газ, левая — тормоз. Чем выше палец на полосе, тем сильнее.</p>
   <button id="go">Начать</button>
 </div>
 
@@ -95,18 +95,16 @@ function steer() {
 const pedals = { gas: 0, brake: 0 };
 for (const name of ['gas', 'brake']) {
   const el = $(name), fill = el.querySelector('.fill');
-  let id = null, base = 0;
+  let id = null;
   const set = v => { pedals[name] = v; fill.style.transform = `scaleY(${v})`; send(); };
+  // Сила зависит от высоты пальца на полосе: низ = 0, верх = 1. Можно сразу нажать на нужный уровень.
+  const bar = el.querySelector('.bar');
+  const level = y => { const r = bar.getBoundingClientRect(); return clamp((r.bottom - y) / r.height, 0, 1); };
   el.addEventListener('pointerdown', e => {
     if (id !== null) return;
-    id = e.pointerId; base = e.clientY; el.setPointerCapture(id); set(0);
+    id = e.pointerId; el.setPointerCapture(id); set(level(e.clientY));
   });
-  el.addEventListener('pointermove', e => {
-    if (e.pointerId !== id) return;
-    const travel = innerHeight * 0.38;
-    base = clamp(base, e.clientY, e.clientY + travel); // точка отсчёта идёт за пальцем
-    set((base - e.clientY) / travel);
-  });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) set(level(e.clientY)); });
   const up = e => { if (e.pointerId === id) { id = null; set(0); } };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);

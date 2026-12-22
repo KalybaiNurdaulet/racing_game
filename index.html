@@ -18,6 +18,24 @@
   .row { display: flex; align-items: center; gap: 8px; margin: 3px 0; } .row span { width: 56px; }
   .m { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .2); position: relative; overflow: hidden; }
   .m i { position: absolute; top: 0; bottom: 0; left: 0; }
+  #prog { left: 50%; top: 24px; transform: translateX(-50%); width: min(46vw, 520px); display: flex; align-items: center; gap: 12px; }
+  #prog .m { height: 10px; border-radius: 5px; } #progFill { background: #46b982; }
+  #progText { min-width: 44px; text-align: right; font-weight: 600; }
+  #cars { left: 24px; top: 76px; width: 230px; font-size: 14px; }
+  #cars .row span { width: 70px; }
+  #carBtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+  #carBtns button { font: inherit; padding: 4px 9px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
+  #carBtns button.on { background: #f2b84b; color: #14212b; font-weight: 600; }
+  #room { left: 24px; top: 296px; width: 230px; font-size: 14px; }
+  #room input { width: 100%; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; margin: 4px 0 8px; }
+  #room button { font: inherit; width: 100%; padding: 6px; margin: 2px 0; border: 0; border-radius: 7px; background: #f2b84b; color: #14212b; font-weight: 600; cursor: pointer; }
+  #roomMsg { color: #c9d6dd; margin: 4px 0; } #roomMsg:empty { display: none; }
+  .pl { display: flex; align-items: center; gap: 6px; margin: 3px 0; } .pl.me span { font-weight: 700; }
+  .pl b { width: 12px; } .pl i { width: 10px; height: 10px; border-radius: 50%; } .pl span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl em { font-style: normal; }
+  .tag { position: fixed; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; border-bottom: 3px solid; background: rgba(20, 33, 43, .72); color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; }
+  #count { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 4px 18px rgba(20, 33, 43, .6); pointer-events: none; }
+  #raceLap { font-size: 14px; }
+  #snd { position: fixed; right: 24px; bottom: 24px; font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
   #join { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 280px; background: #fff; border-radius: 14px; padding: 20px; }
   #join h2 { font-size: 20px; margin-bottom: 10px; } #join p { font-size: 14px; margin-top: 10px; color: #42545f; }
   #qr svg { display: block; width: 100%; height: auto; }
@@ -25,18 +43,31 @@
 </head>
 <body>
 <div class="box" id="net">Телефон не подключён</div>
-<div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div></div>
+<div class="box" id="prog"><div class="m"><i id="progFill"></i></div><span id="progText">0%</span></div>
+<div class="box" id="cars">Машина (C — сменить)<div id="carBtns"></div><div id="carStats"></div></div>
+<div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
+<div id="count"></div>
+<button id="snd">Звук: вкл (M)</button>
 <div class="box" id="speed"><span id="kmh">0</span> <small>км/ч</small></div>
 <div class="box" id="inputs">
   <div class="row"><span>Руль</span><div class="m"><i id="iS" style="background:#f2b84b"></i></div></div>
   <div class="row"><span>Газ</span><div class="m"><i id="iG" style="background:#46b982"></i></div></div>
   <div class="row"><span>Тормоз</span><div class="m"><i id="iB" style="background:#e2574c"></i></div></div>
 </div>
+<div class="box" id="room">
+  <b>Игра с друзьями</b>
+  <input id="name" maxlength="14" placeholder="Твоё имя">
+  <div id="invite"><button id="copy">Скопировать ссылку для друзей</button></div>
+  <div id="roomMsg"></div>
+  <div id="players"></div>
+  <button id="startBtn">Старт (Enter)</button>
+  <button id="again">Подключиться снова</button>
+</div>
 <div id="join">
   <h2>Подключи телефон</h2>
   <div id="qr"></div>
   <p id="joinText">Готовлю код…</p>
-  <p>Клавиатура: стрелки или WASD. R возвращает на трассу.</p>
+  <p>Клавиатура: стрелки или WASD. R возвращает на трассу, C меняет машину, M выключает звук.</p>
 </div>
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
