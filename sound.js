@@ -39,6 +39,26 @@ export function createSound() {
     return { o, mul };
   });
 
+  // Мотор из записей: две петли (низкие и высокие обороты), тон по оборотам, плавный переход между ними.
+  // Включается, если у машины есть engineSound: { low, high } (пути к файлам); иначе звучит синтезатор.
+  let spec = null, samp = null;
+  const bufs = new Map();
+  const loadBuf = url => {
+    if (!bufs.has(url)) bufs.set(url, fetch(url).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)));
+    return bufs.get(url);
+  };
+  function stopSamp() { if (samp) { for (const k of ['low', 'high']) { try { samp[k].src.stop(); } catch {} samp[k].g.disconnect(); } samp = null; } }
+  function setEngine(sp) {
+    spec = sp; stopSamp();
+    if (!sp) return;
+    Promise.all([loadBuf(sp.low), loadBuf(sp.high)]).then(([lo, hi]) => {
+      if (spec !== sp) return;
+      const mk = b => { const src = ctx.createBufferSource(); src.buffer = b; src.loop = true; const g = ctx.createGain(); g.gain.value = 0; src.connect(g).connect(master); src.start(); return { src, g }; };
+      samp = { low: mk(lo), high: mk(hi) };
+    }).catch(e => { console.warn('Звук мотора не загрузился, остаётся синтезатор:', e); spec = null; });
+  }
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
   const tyre = noiseLayer('bandpass', 1500, 5);   // визг шин в заносе
   const snow = noiseLayer('lowpass', 450, 1);     // хруст снега
   const wind = noiseLayer('lowpass', 700, 0.7);   // ветер на скорости
@@ -57,8 +77,9 @@ export function createSound() {
       return on;
     },
     // v скорость м/с, top макс. скорость, gas 0..1, slip угол заноса, off на снегу, brake 0..1
-    update({ v, top, gas, slip, off, brake, rpm: rn, gear: gr, cut }) {
+    update({ v, top, gas, slip, off, brake, rpm: rn, gear: gr, cut, engineSound }) {
       if (ctx.state !== 'running') return;
+      if ((engineSound || null) !== spec) setEngine(engineSound || null);
       const s = clamp(Math.abs(v) / top, 0, 1);
       let gear = 1; while (gear < GEARS.length - 1 && s > GEARS[gear]) gear++;
       const lo = GEARS[gear - 1], hi = GEARS[gear];
@@ -69,7 +90,12 @@ export function createSound() {
       const f = 38 + rpm * 110 + gear * 6;
       for (const { o, mul } of oscs) set(o.frequency, f * mul, 0.03);
       set(engFilter.frequency, 250 + rpm * 900 + gas * 900);
-      set(engGain.gain, cut ? 0.03 : 0.12 + gas * 0.12 + rpm * 0.05, cut ? 0.01 : 0.06);   // при переключении звук на миг проваливается
+      set(engGain.gain, samp ? 0 : cut ? 0.03 : 0.12 + gas * 0.12 + rpm * 0.05, cut ? 0.01 : 0.06);   // при переключении звук на миг проваливается
+      if (samp) {
+        const x = smooth(0.3, 0.7, rpm), vol = (0.5 + gas * 0.4 + rpm * 0.1) * (cut ? 0.15 : 1);
+        set(samp.low.g.gain, vol * (1 - x), cut ? 0.01 : 0.05); set(samp.high.g.gain, vol * x * 1.2, cut ? 0.01 : 0.05);
+        set(samp.low.src.playbackRate, 0.8 + rpm * 1.0, 0.04); set(samp.high.src.playbackRate, 0.85 + rpm * 0.5, 0.04);
+      }
 
       const skid = Math.abs(v) > 4 ? clamp((slip - 0.1) * 3, 0, 1) + 0 : 0;
       set(tyre.g.gain, off ? 0 : clamp(skid, 0, 1) * 0.35);

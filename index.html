@@ -39,6 +39,14 @@
   #driftCfgBtn { display: none; } body.drift #driftCfgBtn { display: block; }
   #driftPanel { display: none; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 340px; z-index: 6; background: rgba(15, 25, 33, .92); }
   #driftPanel.open { display: block; }
+  #lightPanel { display: none; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; z-index: 6; background: rgba(15, 25, 33, .92); }
+  #lightPanel.open { display: block; }
+  #lightPanel b { display: block; margin-bottom: 4px; }
+  #lightPanel .row { margin-top: 10px; font-size: 13px; } #lightPanel .row span { display: block; opacity: .8; margin-bottom: 4px; }
+  #lightPanel .seg { display: flex; flex-wrap: wrap; gap: 5px; }
+  #lightPanel .seg button, #lightClose { font: inherit; font-size: 13px; padding: 5px 9px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .15); color: inherit; cursor: pointer; }
+  #lightPanel .seg button.on { background: #f2b84b; color: #14212b; font-weight: 700; }
+  #lightClose { margin-top: 12px; }
   #driftPanel b { display: block; margin-bottom: 6px; }
   #driftPanel label { display: block; margin-top: 8px; font-size: 13px; }
   #driftPanel label span { float: right; opacity: .8; }
@@ -53,7 +61,7 @@
   .tag { position: fixed; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; border-bottom: 3px solid; background: rgba(20, 33, 43, .72); color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; }
   #count { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 4px 18px rgba(20, 33, 43, .6); pointer-events: none; }
   #raceLap { font-size: 14px; }
-  #opts { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 8px; }
+  #opts { position: fixed; right: 24px; bottom: 24px; display: flex; gap: 8px; z-index: 7; }
   #opts button { font: 14px system-ui, sans-serif; padding: 8px 12px; border: 0; border-radius: 10px; background: rgba(20, 33, 43, .72); color: #f3f8fa; cursor: pointer; }
   #opts #snd.wait { background: #f2b84b; color: #14212b; font-weight: 600; }
   #mini { right: 24px; top: 134px; width: 196px; padding: 8px; z-index: 2; }
@@ -107,10 +115,20 @@
   <label>Поворотливость в заносе <span id="v_yaw"></span><input type="range" id="r_yaw" min="0" max="1" step="0.05"></label>
   <label>Сохранение скорости <span id="v_keep"></span><input type="range" id="r_keep" min="0" max="0.95" step="0.05"></label>
   <button id="driftReset">Сбросить</button> <button id="driftClose">Закрыть</button></div>
+<div class="box" id="lightPanel"><b>Свет, музыка и эффекты</b>
+  <div class="row"><span>Фары (F)</span><div class="seg" data-k="head" data-o="Выкл|Ближний|Дальний"></div></div>
+  <div class="row"><span>Цвет света</span><div class="seg" data-k="hcol" data-o="Белый|Тёплый|Голубой"></div></div>
+  <div class="row"><span>Подсветка днища (G)</span><div class="seg" data-k="under" data-o="Выкл|Синяя|Красная|Зелёная|Фиолетовая|Радуга"></div></div>
+  <div class="row"><span>Дым из выхлопа (H)</span><div class="seg" data-k="smoke" data-o="Выкл|Вкл"></div></div>
+  <div class="row"><span>Музыка (P)</span><div class="seg" data-k="music" data-o="Выкл|Вкл"></div></div>
+  <div class="row"><span>Трек (N)</span><div class="seg" data-k="track" data-o="Jingle Bells|Merry Christmas|Joy to the World|Carol of the Bells"></div></div>
+  <div class="row"><span>Громкость музыки</span><input type="range" id="musicVol" min="0" max="1" step="0.05" style="width:100%"></div>
+  <div class="row" style="font-size:11px;opacity:.6">Музыка: оркестры ВВС США (общественное достояние), Wikimedia Commons</div>
+  <button id="lightClose">Закрыть</button></div>
 <div class="box" id="time"><div id="lap">0:00.000</div><div id="best">Лучший круг: нет</div><div id="raceLap"></div></div>
 <div class="box" id="mini"><div id="miniPlace"></div><canvas id="miniMap" width="360" height="360"></canvas></div>
 <div id="count"></div>
-<div id="opts"><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
+<div id="opts"><button id="lightBtn">Свет (F)</button><button id="gfx">Графика</button><button id="snd">Звук: вкл (M)</button></div>
 <div class="box" id="gauge"><canvas id="tach" width="400" height="400"></canvas></div>
 <div class="box" id="inputs">
   <div class="row"><span>Руль</span><div class="m"><i id="iS" style="background:#f2b84b"></i></div></div>
@@ -144,6 +162,6 @@
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
 <script src="peerjs.min.js"></script>
 <script src="qrcode.js"></script>
-<script type="module" src="game.js?v=41"></script>
+<script type="module" src="game.js?v=46"></script>
 </body>
 </html>

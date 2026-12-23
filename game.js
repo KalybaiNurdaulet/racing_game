@@ -6,7 +6,7 @@ import { UnrealBloomPass } from './addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from './addons/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from './addons/loaders/GLTFLoader.js';
-import { createSound } from './sound.js?v=9';
+import { createSound } from './sound.js?v=12';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -76,6 +76,7 @@ const CARS = [
     about: 'Лучшая во всём: разгон, скорость, тормоза, повороты, снег', 
     color: 0xc9ced4,
     model: { url: 'models/mercedes-e50.glb', rotY: 0, paint: 'MI_1241010001', fixed: true },
+    engineSound: { low: 'sounds/w210_low.wav', high: 'sounds/w210_high.wav' },   // свой звук мотора (см. sound.js, setEngine)
     w: 1.8, len: 4.8, wheel: 0.34, wing: 0, exhaust: 4,
     shape: { nose: 0.7, belt: 0.97, tail: 0.98, roof: 1.43, ws: 1.5, roofF: 2.2, roofR: 3.3, rw: 4.0 },
     engine: 16.5, brake: 30, topSpeed: 90, reverse: 9, maxSteer: 0.75, gripRoad: 60.2, gripSnow: 60.5, slide: 1.80 },
@@ -831,7 +832,7 @@ function extrudeSide(shape, width, bevel, taperFrom = null, taperTo = 0, taper =
 }
 
 // Собирает машину вида c с цветом color. Используется и для своей, и для чужих машин.
-function makeCar(c, color) {
+function makeCar(c, color, real = false) {
   const group = new THREE.Group(), body = new THREE.Group(), wheels = [], wheelPos = [];
   group.add(body);
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.4, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.55 });
@@ -882,6 +883,7 @@ function makeCar(c, color) {
   }
   scene.add(group);
   const m = { group, body, wheels, wheelPos, tail, paint, r };
+  attachLights(m, c, real);
   const spec = c.model && { ...c.model, len: c.len, carColor: c.color };  // c может быть CAR, который потом поменяется
   if (spec) loadModel(spec.url).then(src => { if (!m.dead) applyModel(m, spec, src, color); })
     .catch(e => console.warn('Модель не загрузилась, остаётся процедурная:', spec.url, e));
@@ -964,12 +966,186 @@ function applyModel(m, spec, src, color) {
   wheels.forEach(w => m.group.add(w));
   m.wheels = wheels; m.r = r;
   if (wheels.length) m.wheelPos = wheelPos;
+  applyLamps(m, fit);
 }
+// Настоящие фары и фонари модели: по именам деталей находим стёкла, ставим свечение туда, а не по общим размерам
+const HEAD_RE = /head.?(light|lamp)|light_f(\b|_)/i, TAIL_RE = /tail.?(light|lamp)|[LR]TL|rear.?(light|lamp)|light_b(\b|_)|brake.?light/i;
+const LAMP_OK = /glass|lens|red|amber|reflector|MI_Light|textured|lights$/i, LAMP_BAD = /black|plastic|chrome|frame|bucket|caliper|badge|clear.*(tail|TL)/i;
+function applyLamps(m, fit) {
+  const L = m.lt; if (!L) return;
+  m.group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(m.group.matrixWorld).invert(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
+  const scan = (re, isTail) => {
+    const side = [0, 1].map(() => ({ b: new THREE.Box3(), sx: 0, sy: 0, n: 0 })), emit = [];
+    fit.traverse(o => {
+      if (!o.isMesh || !o.geometry.attributes.position) return;
+      const nm = o.name + ' ' + (o.material?.name || '');
+      if (!re.test(nm)) return;
+      mm.multiplyMatrices(inv, o.matrixWorld);
+      const pa = o.geometry.attributes.position, step = Math.max(1, (pa.count / 500) | 0);
+      for (let i = 0; i < pa.count; i += step) { v.fromBufferAttribute(pa, i).applyMatrix4(mm); const sd = side[v.x < 0 ? 0 : 1]; sd.b.expandByPoint(v); sd.sx += v.x; sd.sy += v.y; sd.n++; }
+      if (LAMP_OK.test(nm) && !LAMP_BAD.test(nm) && !(isTail && /clear/i.test(nm))) emit.push(o);
+    });
+    return { side, emit };
+  };
+  for (const [re, sprites, list, isTail] of [[HEAD_RE, L.heads, L.emit.head, false], [TAIL_RE, L.tails, L.emit.tail, true]]) {
+    const { side, emit } = scan(re, isTail);
+    if (side.every(sd => sd.n > 4)) {
+      side.forEach((sd, i) => {
+        const w = sd.b.max.x - sd.b.min.x;
+        sprites[i].position.set(sd.sx / sd.n, sd.sy / sd.n, isTail ? sd.b.min.z - 0.03 : sd.b.max.z + 0.03);
+        sprites[i].userData.size = clamp(w * 1.0, 0.22, 0.45);
+      });
+    }
+    for (const o of emit) {
+      const mt = o.material.clone(); o.material = mt; o.userData.ownMat = true;
+      mt.emissive = new THREE.Color(isTail ? 0xff2418 : 0xffffff); if (mt.map) mt.emissiveMap = mt.map; mt.emissiveIntensity = 0; list.push(mt);
+    }
+  }
+}
+// ================= Свет, подсветка днища, дым из выхлопа =================
+// Фары, фонари, подсветка и дым подогнаны под размеры и силуэт каждой машины (w, len, shape); для точной подгонки у машины
+// можно задать lights: { hx, hy, hz (фары), tx, ty, tz (фонари), ex, ey, ez (выхлоп) }.
+// Настройки (клавиши F, G, H или панель «Свет») хранятся в localStorage.
+const LT = { head: 1, hcol: 0, under: 0, smoke: 1, music: 1, track: 0, vol: 0.3 };
+try { Object.assign(LT, JSON.parse(localStorage.getItem('lights') || '{}')); } catch {}
+const HCOL = [0xffffff, 0xffdfa6, 0xa9d0ff];
+const UCOL = [0, 0x2f7fff, 0xff2a2a, 0x2aff6a, 0xb04bff, -1];   // -1 радуга
+const radialTex = (stops) => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  stops.forEach(([p, a]) => gr.addColorStop(p, `rgba(255,255,255,${a})`));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+const glowTex = radialTex([[0, 1], [0.25, 0.55], [0.6, 0.12], [1, 0]]);
+const underTex = radialTex([[0, 0.85], [0.55, 0.5], [1, 0]]);
+const tmpCol = new THREE.Color();
+function attachLights(m, c, real) {
+  const s = c.shape, W = c.w, hl = c.len / 2;
+  const lp = { hx: W / 2 - 0.32, hy: s.nose - 0.02, hz: hl + 0.14, tx: W / 2 - 0.4, ty: s.tail - 0.08, tz: -hl - 0.14, ex: W / 2 - 0.38, ey: 0.3, ez: -hl - 0.12, ...c.lights };
+  lp.pipes = c.exhaust === 4 ? [-lp.ex - 0.07, -lp.ex + 0.07, lp.ex - 0.07, lp.ex + 0.07] : [-lp.ex, lp.ex];
+  const g = new THREE.Group(); m.group.add(g);
+  const sprite = (x, y, z, color) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    sp.position.set(x, y, z); sp.userData.shared = true; sp.userData.ownMat = true; g.add(sp); return sp;
+  };
+  const heads = [-1, 1].map(k => sprite(k * lp.hx, lp.hy, lp.hz, 0xffffff));
+  const tails = [-1, 1].map(k => sprite(k * lp.tx, lp.ty, lp.tz, 0xff2a1a));
+  heads.forEach(h => { h.userData.size = 0.55; }); tails.forEach(t => { t.userData.size = 0.4; });
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.6, c.len * 1.25),
+    new THREE.MeshBasicMaterial({ map: underTex, color: 0x2f7fff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  under.rotation.x = -Math.PI / 2; under.position.y = 0.07; under.visible = false; under.userData.ownMat = true; g.add(under);
+  const lt = m.lt = { g, heads, tails, under, lp, spots: null, ulight: null, emit: { head: [], tail: [] } };
+  if (real) {                                       // настоящий свет только у своей машины (дорогие для видеокарты)
+    lt.spots = [-1, 1].map(k => {
+      const sl = new THREE.SpotLight(0xffffff, 0, 60, 0.55, 0.6, 1.2); sl.position.set(k * lp.hx, lp.hy, lp.hz);
+      sl.target.position.set(k * lp.hx * 0.5, -1, lp.hz + 30); g.add(sl, sl.target); return sl;
+    });
+    lt.ulight = new THREE.PointLight(0x2f7fff, 0, 9, 2); lt.ulight.position.set(0, 0.35, 0); g.add(lt.ulight);
+  }
+}
+// head: 0 выкл, 1 ближний, 2 дальний; hcol: цвет; under: подсветка днища
+function updLights(m, brake) {
+  const L = m.lt; if (!L) return;
+  const head = m.local ? LT.head : (TRACK.theme === 'day' ? 0 : 1), hi = head === 2;
+  const hc = m.local ? LT.hcol : 0, un = m.local ? LT.under : 0;
+  for (const h of L.heads) { h.visible = head > 0; h.material.color.setHex(HCOL[hc]); const k = h.userData.size * (hi ? 1.9 : 1.2); h.scale.set(k, k, 1); }
+  const tOn = head > 0 || brake;
+  for (const t of L.tails) { t.visible = tOn; const ts = t.userData.size * (brake ? 1.5 : 1); t.scale.set(ts, ts, 1); }
+  for (const mt of L.emit.head) { mt.emissive.setHex(HCOL[hc]); mt.emissiveIntensity = head === 0 ? 0 : hi ? 2.6 : 1.7; }   // свои стёкла фар и фонарей из модели
+  for (const mt of L.emit.tail) mt.emissiveIntensity = brake ? 3.2 : head > 0 ? 1.1 : 0.1;
+  L.under.visible = un > 0;
+  if (un > 0) { if (UCOL[un] < 0) tmpCol.setHSL((performance.now() / 4000) % 1, 1, 0.55); else tmpCol.setHex(UCOL[un]); L.under.material.color.copy(tmpCol); }
+  if (L.spots) {
+    for (const sp of L.spots) {
+      sp.intensity = head === 0 ? 0 : hi ? 260 : 110; sp.angle = hi ? 0.38 : 0.55; sp.distance = hi ? 120 : 60;
+      sp.color.setHex(HCOL[hc]); sp.target.position.y = hi ? 0.5 : -1.2; sp.target.position.z = L.lp.hz + (hi ? 45 : 28);
+    }
+    L.ulight.intensity = un > 0 ? 6 : 0; L.ulight.color.copy(tmpCol);
+  }
+}
+// Дым из выхлопа: все частицы в одном Points, считает процессор (до 240 штук), рисует шейдер
+const SMK = (() => {
+  const n = 240, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3), sz = new Float32Array(n), al = new Float32Array(n);
+  const age = new Float32Array(n).fill(9), life = new Float32Array(n).fill(1), a0 = new Float32Array(n), smax = new Float32Array(n);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('sz', new THREE.BufferAttribute(sz, 1).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('al', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage));
+  const mat2 = new THREE.ShaderMaterial({
+    uniforms: { scale: { value: innerHeight }, color: { value: new THREE.Color(THEME.fog).lerp(new THREE.Color(0xffffff), 0.3) } },
+    vertexShader: `attribute float sz, al; uniform float scale; varying float vA;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = al; gl_PointSize = sz * scale * 0.5 / max(0.5, -mv.z); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 color; varying float vA;
+      void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = vA * smoothstep(1.0, 0.1, d); if (a < 0.003) discard; gl_FragColor = vec4(color, a); }`,
+    transparent: true, depthWrite: false,
+  });
+  const pts2 = new THREE.Points(geo, mat2); pts2.frustumCulled = false; scene.add(pts2);
+  let head = 0;
+  return {
+    uniforms: mat2.uniforms,
+    emit(x, y, z, vx, vy, vz, size, alpha, lf) {
+      const i = head; head = (head + 1) % n;
+      pos.set([x, y, z], i * 3); vel.set([vx, vy, vz], i * 3); age[i] = 0; life[i] = lf; a0[i] = alpha; smax[i] = size;
+    },
+    update(dt) {
+      for (let i = 0; i < n; i++) {
+        if (age[i] >= life[i]) { al[i] = 0; sz[i] = 0; continue; }
+        age[i] += dt; const t = age[i] / life[i], k = Math.max(0, 1 - 1.6 * dt);
+        vel[i * 3] *= k; vel[i * 3 + 1] = vel[i * 3 + 1] * k + 0.35 * dt; vel[i * 3 + 2] *= k;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        sz[i] = smax[i] * (0.25 + 0.75 * Math.sqrt(t)); al[i] = t >= 1 ? 0 : a0[i] * Math.pow(1 - t, 1.3);
+      }
+      geo.attributes.position.needsUpdate = geo.attributes.sz.needsUpdate = geo.attributes.al.needsUpdate = true;
+    },
+  };
+})();
+// Чем выше обороты и газ, тем гуще и больше дым; на холостых только лёгкий пар
+function emitSmoke(m, Sx, car, gas, dt) {
+  if (!LT.smoke || !m.lt) return;
+  const rn = clamp(Sx.rpm / (car.redline || 7500), 0, 1);
+  const inten = clamp((rn - 0.28) / 0.72, 0, 1) * (0.3 + 0.7 * gas);
+  m.smokeAcc = (m.smokeAcc || 0) + (6 + 25 * inten + 90 * inten * inten) * dt;
+  const ch = Math.cos(Sx.h), sh = Math.sin(Sx.h), lp = m.lt.lp, r = Math.random;
+  while (m.smokeAcc >= 1) {
+    m.smokeAcc--;
+    const lx = lp.pipes[(r() * lp.pipes.length) | 0], lz = lp.ez, back = 1.2 + 3 * inten;
+    SMK.emit(Sx.x + lx * ch + lz * sh, m.group.position.y + lp.ey, Sx.z - lx * sh + lz * ch,
+      -sh * back + Sx.vx * 0.4 + (r() - 0.5) * 0.6, 0.4 + r() * 0.5 + inten * 0.5, -ch * back + Sx.vz * 0.4 + (r() - 0.5) * 0.6,
+      1.0 + 1.8 * inten + r() * 0.6, 0.06 + 0.26 * inten, 0.9 + r() * 0.6 + inten * 0.7);
+  }
+}
+const LMAX = { head: 3, hcol: 3, under: 6, smoke: 2 };
+// Музыка: записи оркестров ВВС США (общественное достояние) с Wikimedia Commons, лежат в папке music/. Играет по кругу, начинается после первого клика или клавиши.
+const MUSIC = [{ url: 'music/jingle-bells.mp3' }, { url: 'music/merry-christmas.mp3' }, { url: 'music/joy-to-the-world.mp3' }, { url: 'music/carol-of-the-bells.mp3' }];
+const bgm = new Audio(); let bgmSrc = -1;
+function applyMusic() {
+  bgm.volume = clamp(LT.vol, 0, 1);
+  if (!LT.music) { bgm.pause(); return; }
+  if (bgmSrc !== LT.track) { bgm.src = MUSIC[LT.track].url; bgmSrc = LT.track; }
+  bgm.play().catch(() => {});
+}
+bgm.onended = () => { LT.track = (LT.track + 1) % MUSIC.length; saveLights(); lightUI(); applyMusic(); };
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, function once() { removeEventListener(ev, once, true); applyMusic(); }, true);
+const lightUI = () => document.querySelectorAll('#lightPanel .seg').forEach(seg => seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', LT[seg.dataset.k] === i)));
+document.querySelectorAll('#lightPanel .seg').forEach(seg => seg.dataset.o.split('|').forEach((name, i) => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { LT[seg.dataset.k] = i; saveLights(); lightUI(); applyMusic(); b.blur(); }; seg.appendChild(b);
+}));
+$('musicVol').value = LT.vol; $('musicVol').oninput = e => { LT.vol = +e.target.value; saveLights(); applyMusic(); }; $('musicVol').onchange = e => e.target.blur();
+const cycleLight = k => { LT[k] = (LT[k] + 1) % LMAX[k]; saveLights(); lightUI(); };
+$('lightBtn').onclick = e => { $('lightPanel').classList.toggle('open'); e.currentTarget.blur(); };
+$('lightClose').onclick = e => { $('lightPanel').classList.remove('open'); e.currentTarget.blur(); };
+const saveLights = () => { try { localStorage.setItem('lights', JSON.stringify(LT)); } catch {} };
+lightUI();
+
 // Поставить машину: позиция, направление, угол колёс, скорость (для вращения колёс), тормоз
 function poseCar(m, x, z, h, steer, v, brake, dt) {
   m.group.position.set(x, heightAt(x, z), z); m.group.rotation.y = h;
   m.wheels.forEach((w, i) => { w.rotation.x += v * dt / m.r; if (i < 2) w.rotation.y = -steer; });
   m.tail.emissiveIntensity = brake ? 1.6 : 0.2;
+  updLights(m, brake);
 }
 
 // Заезд по сети. phase: solo (один), lobby (в комнате, ждём старта), count (обратный отсчёт), race
@@ -990,7 +1166,7 @@ function rebuildMine() {
   const color = race.phase === 'solo' ? CAR.color : SLOT_COLORS[race.slot];
   if (my && color === myColor && my.kind === carIdx) return;
   if (my) disposeCar(my);
-  my = makeCar(CAR, color); my.kind = carIdx; myColor = color;
+  my = makeCar(CAR, color, curK === 0); my.kind = carIdx; myColor = color; my.local = true;
 }
 // Полоска: 40% у самой слабой машины, 100% у самой сильной, чтобы была видна разница
 const statW = (c, k) => { const v = CARS.map(x => x[k]), lo = Math.min(...v), hi = Math.max(...v); return hi > lo ? 40 + 60 * (c[k] - lo) / (hi - lo) : 100; };
@@ -998,7 +1174,7 @@ const STATS = [['Скорость', 'topSpeed'], ['Разгон', 'engine'], ['�
 function selectCar(i) {
   if (carLocked()) return;                          // во время заезда машину не меняем
   carIdx = (i + CARS.length) % CARS.length;
-  delete CAR.model;                                 // необязательное поле: не тянуть от прошлой машины
+  delete CAR.model; delete CAR.engineSound;          // необязательные поля: не тянуть от прошлой машины
   Object.assign(CAR, CARS[carIdx]);
   rebuildMine();
   try { localStorage.setItem('car' + (curK || ''), carIdx); } catch {}
@@ -1099,6 +1275,11 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter') hostStart();
   if (e.code === 'KeyM') { sound.toggle(); showSound(); }
   if (e.code === 'KeyV') toggleDrift();
+  if (e.code === 'KeyF') cycleLight('head');
+  if (e.code === 'KeyG') cycleLight('under');
+  if (e.code === 'KeyH') cycleLight('smoke');
+  if (e.code === 'KeyP') { LT.music = LT.music ? 0 : 1; saveLights(); lightUI(); applyMusic(); }
+  if (e.code === 'KeyN') { LT.track = (LT.track + 1) % MUSIC.length; LT.music = 1; saveLights(); lightUI(); applyMusic(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1777,7 +1958,7 @@ function aimSun(p, viewH) {
   withPlayer(p, () => { sun.target.position.set(S.x, p.cam.y, S.z); });
   sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
   flakes.uniforms.center.value.copy(p.camera.position);
-  flakes.uniforms.scale.value = viewH * renderer.getPixelRatio();
+  flakes.uniforms.scale.value = SMK.uniforms.scale.value = viewH * renderer.getPixelRatio();
 }
 function renderFrame() {
   if (players.length === 1 || picking) {            // один вид на весь экран (на выборе машины — выбираемого игрока)
@@ -1806,11 +1987,13 @@ function frame(now) {
   adaptQuality(dt);
   for (const p of players) withPlayer(p, () => readInput(dt));
   predictRemotes(now);
+  SMK.update(dt);
   while (acc >= STEP) { for (const p of players) withPlayer(p, () => step(STEP)); acc -= STEP; simTime += STEP; }
 
   if (race.phase === 'count' && now >= race.goAt) { setPhase('race'); race.go = simTime; }
   for (const p of players) withPlayer(p, () => {
     poseCar(my, S.x, S.z, S.h, S.steer, S.vf, input.b > 0.05, dt);
+    emitSmoke(my, S, CAR, input.g, dt);
     my.body.rotation.z += (clamp(S.yaw * S.vf * 0.005, -0.08, 0.08) - my.body.rotation.z) * Math.min(1, 8 * dt);
     my.body.rotation.x += (clamp(-S.accel * 0.004, -0.05, 0.05) - my.body.rotation.x) * Math.min(1, 8 * dt);
     updateMarks();
@@ -1829,7 +2012,7 @@ function frame(now) {
   const beepNow = race.phase === 'count' ? Math.ceil(left) : race.phase === 'race' && left > -1 ? 0 : null;
   if (beepNow !== lastBeep && beepNow !== null) sound.beep(beepNow === 0);
   lastBeep = beepNow;
-  sound.update({ v: S.vf, top: CAR.topSpeed, gas: input.g, slip: S.slip, off: S.off, brake: input.b, rpm: S.rpm / (CAR.redline || 7500), gear: S.gear, cut: S.shiftT > 0 });
+  sound.update({ v: S.vf, top: CAR.topSpeed, gas: input.g, slip: S.slip, off: S.off, brake: input.b, rpm: S.rpm / (CAR.redline || 7500), gear: S.gear, cut: S.shiftT > 0, engineSound: CAR.engineSound });
   $('count').textContent = race.phase === 'count' ? Math.ceil(left) : race.phase === 'race' && left > -1 ? 'Старт!'
     : players.length === 1 && race.fin !== null && race.phase === 'race' ? 'Финиш! ' + fmt(race.fin) : '';
   $('raceLap').textContent = race.phase === 'race' && race.fin === null ? `Круг ${Math.min(LAPS, race.laps + 1)} из ${LAPS}` : '';
@@ -1907,4 +2090,4 @@ setInterval(drawMini, 50);                              // 20 раз в секу
 
 requestAnimationFrame(frame);
 layoutHud();
-window.debug = { forkSegs, pads, MAPI, acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
+window.debug = { bgm, LT, forkSegs, pads, MAPI, acceptPlayer, gotRoom, players, setLocals, withPlayer, TEST, S, phone, input, pts, N, nearest, trackLength, trees, CAR, CARS, selectCar, marks, net, race, remotes, hostStart, gameId, sound, gotState, get markI() { return markI; }, get best() { return best; }, step, get simTime() { return simTime; }, advance: () => { simTime += STEP; } };
